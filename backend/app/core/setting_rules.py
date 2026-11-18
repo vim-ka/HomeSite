@@ -133,6 +133,11 @@ RULES: dict[str, SettingRule] = {
     # master switch of SMS (queue, phone API, settings tab); off by default
     "sms_enabled": _sys("bool"),
     "internet_router_host": _sys("host"),       # host[:port] (no port → 80); empty = the VM's gateway
+    # UPS monitoring thresholds (alarm_rules: ups_voltage, ups_low_battery, ups_overload)
+    "ups_voltage_min": _sys("float", 150, 230),
+    "ups_voltage_max": _sys("float", 230, 280),
+    "ups_low_battery_pct": _sys("int", 5, 90),
+    "ups_load_max_pct": _sys("int", 50, 100),
 }
 
 # Never returned by GET /settings or /scheme/state (admin reads MQTT credentials via /settings/mqtt;

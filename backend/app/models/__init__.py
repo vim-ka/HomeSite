@@ -18,6 +18,7 @@ from app.models.sensor import (
     sensor_type_datatype_link,
 )
 from app.models.sms import SmsItem, SmsMessage, SmsSubscription
+from app.models.ups import Ups, UpsReading
 from app.models.user import User, UserRole
 
 __all__ = [
@@ -42,6 +43,8 @@ __all__ = [
     "SmsMessage",
     "SmsSubscription",
     "SystemType",
+    "Ups",
+    "UpsReading",
     "User",
     "UserRole",
     "sensor_type_datatype_link",
