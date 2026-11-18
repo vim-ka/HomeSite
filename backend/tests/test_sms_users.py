@@ -61,7 +61,7 @@ async def test_unknown_category_rejected(client, db_session):
     admin = await _user(db_session, UserRole.ADMIN)
     h = await _headers(client, admin.username)
     r = await client.put(f"/api/v1/auth/users/{admin.id}/sms", headers=h,
-                         json={"phone": None, "categories": ["power"]})
+                         json={"phone": None, "categories": ["weather"]})   # "power" became real (UPS)
     assert r.status_code == 422
 
 
@@ -85,3 +85,14 @@ async def test_empty_phone_clears(client, db_session):
     me = next(u for u in (await client.get("/api/v1/auth/users", headers=h)).json() if u["id"] == admin.id)
     assert me["phone"] is None
     assert me["sms_categories"] == []
+
+
+@pytest.mark.asyncio
+async def test_user_can_select_power(client, db_session):
+    admin = await _user(db_session, UserRole.ADMIN)
+    h = await _headers(client, admin.username)
+    r = await client.put(f"/api/v1/auth/users/{admin.id}/sms", headers=h,
+                         json={"phone": "89001234567", "categories": ["critical", "power"]})
+    assert r.status_code == 200
+    me = next(u for u in (await client.get("/api/v1/auth/users", headers=h)).json() if u["id"] == admin.id)
+    assert me["sms_categories"] == ["critical", "power"]

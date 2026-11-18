@@ -53,7 +53,7 @@ class ChangePasswordRequest(BaseModel):
 
 class UpdateUserSmsRequest(BaseModel):
     phone: str | None = None
-    categories: list[Literal["critical", "warning", "link", "internet", "test"]] = []
+    categories: list[Literal["critical", "warning", "link", "internet", "power", "test"]] = []
 
     @field_validator("phone")
     @classmethod

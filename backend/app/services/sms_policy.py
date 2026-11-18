@@ -8,6 +8,13 @@ from typing import Literal
 from app.services.alarm_rules import LEVEL_RANK, Alarm
 
 BANNER_ONLY = {"alarm_check_failed", "lan_down", "sms_phone_silent", "sms_failed"}
+BANNER_ONLY_PREFIXES = ("ups_unreachable:",)
+# «Электричество»: the mains as the UPSes see it; their battery health goes by level
+POWER_PREFIXES = ("ups_on_battery:", "ups_low_battery:", "ups_voltage:")
+
+
+def is_banner_only(code: str) -> bool:
+    return code in BANNER_ONLY or code.startswith(BANNER_ONLY_PREFIXES)
 
 
 def problem_key(a: Alarm) -> str:
@@ -19,6 +26,8 @@ def category(a: Alarm) -> str:
         return "link"
     if a.code == "internet_down":
         return "internet"
+    if a.code.startswith(POWER_PREFIXES):
+        return "power"
     if a.level == "ERROR":
         return "critical"
     if a.level == "WARNING":
@@ -29,7 +38,7 @@ def category(a: Alarm) -> str:
 def current_problems(active: Iterable[Alarm]) -> dict[str, Alarm]:
     out: dict[str, Alarm] = {}
     for a in active:
-        if a.code in BANNER_ONLY or a.level == "INFO":
+        if is_banner_only(a.code) or a.level == "INFO":
             continue
         k = problem_key(a)
         if k not in out or LEVEL_RANK.get(a.level, 0) > LEVEL_RANK.get(out[k].level, 0):
@@ -46,6 +55,8 @@ def effective_level(a: Alarm | None, categories: set[str], told: str | None = No
         return None
     cat = category(a)
     if cat in categories:
+        return a.level
+    if cat == "power" and a.level == "ERROR" and "critical" in categories:   # «Аварии» still hear «нет света»
         return a.level
     if cat == "critical" and "warning" in categories and told == "WARNING":
         return "WARNING"

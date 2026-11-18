@@ -15,7 +15,7 @@ from app.models.user import User
 from app.services.alarm_rules import LEVEL_RANK, Alarm
 from app.services.sms_queue import SMS_LOCK
 from app.services.sms_policy import Cfg, Sub, category, current_problems, decide, effective_level
-from app.services.sms_text import raised_text, summary_text
+from app.services.sms_text import outage_start, raised_text, summary_text
 
 STARTUP_GRACE_S = 900      # after a restart the tracker is empty until the raise delays pass: no lowering yet
 GRACE_MARGIN_S = 60        # on top of the longest raise delay (internet_down_minutes can be up to 60)
@@ -125,8 +125,7 @@ class SmsNotifier:
                 start = d.sub.episode_start or now
                 if eff is None:
                     code, level, raised = row.code, d.sub.sent or level_before, False
-                    if code == "internet_down":     # the outage began a raise delay before the alarm
-                        start -= timedelta(seconds=cfg.internet_down_s)
+                    start = outage_start(code, start, cfg.internet_down_s)   # began a raise delay earlier
                     text = summary_text(row.code, None, row.last_text, d.sub.changes, start, now)
                 else:
                     code, level, raised = a.code, eff, True

@@ -2,11 +2,12 @@
 
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.services.alarm_rules import Alarm
 
-SMS_CATEGORIES = ("critical", "warning", "link", "internet", "test")
+SMS_CATEGORIES = ("critical", "warning", "link", "internet", "power", "test")
+UPS_ONBATT_DELAY_S = 30   # raise delay of ups_on_battery (alarm_rules): the outage began this much earlier
 
 
 def normalize_phone(raw: str) -> str:
@@ -41,12 +42,31 @@ def _minutes(start: datetime, now: datetime) -> int:
     return max(0, int((now - start).total_seconds() // 60))
 
 
+def outage_start(code: str, raised_at: datetime, internet_down_s: int) -> datetime:
+    """When the trouble really began: the alarm is raised a delay after it (for the «не было N мин» texts)."""
+    if code == "internet_down":
+        return raised_at - timedelta(seconds=internet_down_s)
+    if code.startswith("ups_on_battery:"):
+        return raised_at - timedelta(seconds=UPS_ONBATT_DELAY_S)
+    return raised_at
+
+
+def _cleared_text(code: str, last_text: str, minutes: int) -> str:
+    if code == "internet_down":
+        return f"Интернет есть, не было {minutes} мин"
+    if code.startswith("ups_on_battery:"):
+        name = re.search(r"«([^»]+)»", last_text)
+        where = f" («{name.group(1)}»)" if name else ""
+        return f"Электричество вернулось{where}, не было {minutes} мин"
+    return f"Снято: {last_text}"
+
+
 def summary_text(code: str, a: Alarm | None, last_text: str, changes: int,
                  episode_start: datetime, now: datetime) -> str:
     """Text for a problem summarised after a debounce: cleared (a is None) or still active."""
     minutes = _minutes(episode_start, now)
     if a is None:
-        text = f"Интернет есть, не было {minutes} мин" if code == "internet_down" else f"Снято: {last_text}"
+        text = _cleared_text(code, last_text, minutes)
     else:
         text = a.text
     if changes > 1:

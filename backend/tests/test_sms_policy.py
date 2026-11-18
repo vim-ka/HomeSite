@@ -128,3 +128,36 @@ def test_error_seen_by_a_warning_only_recipient_stays_a_warning():
     assert effective_level(err, {"critical", "warning"}, told="WARNING") == "ERROR"
     nl = Alarm("no_link", "ERROR", "t", group="link")
     assert effective_level(nl, {"warning"}, told="WARNING") is None      # not a level-based category
+
+
+# ---- UPS: «Электричество» ----
+from app.services.sms_policy import category, is_banner_only  # noqa: E402
+
+
+def test_power_category():
+    assert category(Alarm("ups_on_battery:1", "ERROR", "x", 30)) == "power"
+    assert category(Alarm("ups_low_battery:1", "ERROR", "x")) == "power"
+    assert category(Alarm("ups_voltage:2", "WARNING", "x", 120)) == "power"
+    # battery health goes by level
+    assert category(Alarm("ups_replace_battery:1", "WARNING", "x")) == "warning"
+    assert category(Alarm("ups_overload:1", "WARNING", "x")) == "warning"
+
+
+def test_critical_gets_power_errors_but_not_voltage():
+    assert effective_level(Alarm("ups_on_battery:1", "ERROR", "x"), {"critical"}) == "ERROR"
+    assert effective_level(Alarm("ups_low_battery:1", "ERROR", "x"), {"critical"}) == "ERROR"
+    assert effective_level(Alarm("ups_voltage:1", "WARNING", "x"), {"critical"}) is None
+    assert effective_level(Alarm("ups_voltage:1", "WARNING", "x"), {"critical", "warning"}) is None
+
+
+def test_power_only_gets_voltage_warning():
+    assert effective_level(Alarm("ups_voltage:1", "WARNING", "x"), {"power"}) == "WARNING"
+    assert effective_level(Alarm("ups_on_battery:1", "ERROR", "x"), {"power"}) == "ERROR"
+    assert effective_level(Alarm("pressure_low", "ERROR", "x"), {"power"}) is None
+
+
+def test_ups_unreachable_never_sms():
+    assert is_banner_only("ups_unreachable:3") and is_banner_only("lan_down")
+    assert not is_banner_only("ups_on_battery:3")
+    problems = current_problems([Alarm("ups_unreachable:3", "WARNING", "x"), Alarm("ups_voltage:3", "WARNING", "y")])
+    assert set(problems) == {"ups_voltage:3"}

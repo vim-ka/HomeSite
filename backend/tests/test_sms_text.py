@@ -70,3 +70,18 @@ def test_summary_counts_flaps():
 def test_summary_single_change_no_counter():
     a = Alarm(code="x", level="ERROR", text="Т")
     assert summary_text("x", a, "", 1, NOW - timedelta(minutes=40), NOW) == "Т"
+
+
+def test_power_restored_text():
+    from app.services.sms_text import UPS_ONBATT_DELAY_S, outage_start
+
+    last = "Нет электричества: «Серверный» работает от батареи, заряд 95%"
+    raised_at = NOW - timedelta(minutes=12)                 # alarm raised 12 min ago, outage began 30 s before
+    start = outage_start("ups_on_battery:1", raised_at, internet_down_s=300)
+    assert start == raised_at - timedelta(seconds=UPS_ONBATT_DELAY_S)
+    text = summary_text("ups_on_battery:1", None, last, 1, start, NOW)
+    assert text == "Электричество вернулось («Серверный»), не было 12 мин"
+    assert outage_start("internet_down", raised_at, internet_down_s=300) == raised_at - timedelta(seconds=300)
+    assert outage_start("pressure_low", raised_at, internet_down_s=300) == raised_at
+    # no name in the text it was raised with → plain wording
+    assert summary_text("ups_on_battery:1", None, "x", 1, start, NOW) == "Электричество вернулось, не было 12 мин"
