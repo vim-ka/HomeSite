@@ -38,6 +38,10 @@ CHART_CONFIG = {
 }
 
 
+# UPS monitoring: mains voltage and battery charge per UPS (UpsReading columns)
+UPS_CHARTS = {"ChartUpsVoltage": "linev", "ChartUpsCharge": "bcharge"}
+
+
 class ChartService:
     def __init__(self, chart_repo: ChartRepository):
         self.chart_repo = chart_repo
@@ -86,6 +90,10 @@ class ChartService:
                 ("watersupply_ihb", "Змеевик бойлера"))]
             return await self.chart_repo.get_differences(
                 [(label, a, b) for label, a, b in pairs if a is not None and b is not None], start, end)
+
+        if chart_type in UPS_CHARTS:
+            start, end = self._period(start, end, default_days)
+            return await self.chart_repo.get_ups_history(UPS_CHARTS[chart_type], start, end)
 
         config = CHART_CONFIG.get(chart_type)
         if config is None:

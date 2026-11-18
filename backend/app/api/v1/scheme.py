@@ -7,6 +7,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.repositories.settings_repository import SettingsRepository
 from app.services.scheme_service import CachedFetch, SchemeService, fetch_gateway_health
+from app.services.ups_catalog import scheme_power
 
 router = APIRouter()
 
@@ -40,4 +41,6 @@ async def scheme_state(
     state["alarms"] = list(monitor.state.active_alarms) if monitor else []
     # efficiency advice (not alarms): averaged over steady operation, also by the HealthMonitor
     state["advice"] = list(getattr(monitor.state, "active_advice", [])) if monitor else []
+    # mains as the boiler-room UPS sees it (top strip); None without such a UPS
+    state["power"] = scheme_power(getattr(monitor.state, "ups", []) if monitor else [])
     return state

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.heating import HeatingCircuit
 from app.models.sensor import MountPoint, Place, Sensor, SensorDataHistory
+from app.models.ups import Ups, UpsReading
 
 # Target max data points per chart to keep frontend responsive
 MAX_POINTS = 500
@@ -16,9 +17,8 @@ class ChartRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    def _epoch_bucket(self, step: int):
+    def _epoch_bucket(self, step: int, ts=SensorDataHistory.timestamp):
         """SQL expression: bucket index = floor(epoch(timestamp) / step)."""
-        ts = SensorDataHistory.timestamp
         if self.db.bind.dialect.name == "postgresql":
             return func.floor(func.extract("epoch", ts) / step)
         # SQLite stores naive UTC text; strftime('%s') treats it as UTC
@@ -38,6 +38,33 @@ class ChartRepository:
             buckets.add(b)
             sensor_data[row.sensor_id][b] = round(float(row.value), 2)
         return sorted(buckets), step, sensor_data
+
+    async def get_ups_history(self, field: str, start: datetime, end: datetime) -> dict:
+        """One dataset per UPS (its name) of a UpsReading column, bucketed like get_history.
+
+        A bucket whose readings have no value (the UPS doesn't report the field) stays None — a gap, not a zero."""
+        span = max(1.0, (end - start).total_seconds())
+        step = max(MIN_BUCKET_SECONDS, int(span // MAX_POINTS) + 1)
+        bucket = self._epoch_bucket(step, UpsReading.ts).label("bucket")
+        rows = (await self.db.execute(
+            select(UpsReading.ups_id, bucket, func.avg(getattr(UpsReading, field)).label("value"))
+            .where(UpsReading.ts >= start, UpsReading.ts <= end)
+            .group_by(UpsReading.ups_id, bucket)
+        )).all()
+        buckets: set[int] = set()
+        series: dict[int, dict[int, float | None]] = defaultdict(dict)
+        for row in rows:
+            b = int(row.bucket)
+            buckets.add(b)
+            series[row.ups_id][b] = None if row.value is None else round(float(row.value), 2)
+        ordered = sorted(buckets)
+        names = dict((await self.db.execute(select(Ups.id, Ups.name).where(Ups.id.in_(list(series))))).all()) \
+            if series else {}
+        return {
+            "labels": self._labels(ordered, step),
+            "datasets": [{"label": names.get(uid, f"ИБП {uid}"), "data": [values.get(b) for b in ordered]}
+                         for uid, values in sorted(series.items())],
+        }
 
     async def circuit_sensors(self) -> dict[str, tuple[int | None, int | None]]:
         """config_prefix → (supply, return) temperature sensor ids from the circuits' mount points."""

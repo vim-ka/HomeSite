@@ -63,3 +63,10 @@ class UpsResponse(BaseModel):
     boiler_room: bool
 
     model_config = {"from_attributes": True}
+
+
+class UpsCheckRequest(BaseModel):
+    source: Literal["apcupsd", "mqtt"]
+    host: str | None = Field(default=None, max_length=128)
+    port: int = Field(default=3551, ge=1, le=65535)
+    device: str | None = Field(default=None, max_length=64)
