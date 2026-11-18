@@ -8,7 +8,7 @@
 # Everything lives in tools/.dev_stack/ (gitignored). Production is only read:
 # a consistent DB snapshot is copied over SSH (host alias "homesite").
 # Ports: broker 18830 (does not touch a system mosquitto on 1883),
-#        backend 8000, gateway 8001, site 5173.
+#        backend 8000, gateway 8001, site 5173, emulated apcupsd 13551/13552.
 
 set -uo pipefail
 
@@ -18,7 +18,8 @@ DB="$DIR/homesite.db"
 PROD_HOST="${PROD_HOST:-homesite}"
 PROD_DB="/opt/homesite/data/homesite.db"
 BROKER_PORT=18830
-SERVICES=(mosquitto backend gateway frontend emulator)
+SERVICES=(mosquitto backend gateway frontend emulator ups)
+UPS_SCENARIOS="$DIR/ups_scenarios.json"
 
 mkdir -p "$DIR"
 
@@ -61,6 +62,14 @@ kv = {"mqtt_host": "127.0.0.1", "mqtt_port": port, "mqtt_user": "", "mqtt_pass":
 for k, v in kv.items():
     c.execute("INSERT INTO config_kv(key, value) VALUES(?, ?) "
               "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (k, v))
+# UPSes of the UPS emulator (tools/ups_emulator), only into an empty list
+if c.execute("SELECT COUNT(*) FROM ups").fetchone()[0] == 0:
+    c.executemany(
+        "INSERT INTO ups(name, model, powers, source, host, port, device, enabled, boiler_room, created_at) "
+        "VALUES(?, ?, ?, ?, ?, ?, ?, 1, ?, datetime('now'))",
+        [("Серверный", "br1200g", "сервер, роутер", "apcupsd", "127.0.0.1", 13551, None, 0),
+         ("Кабинет", "be550g", "компьютер", "apcupsd", "127.0.0.1", 13552, None, 0),
+         ("Котельная", "sua750i", "щит котельной", "mqtt", None, 3551, "ups_kotelnaya", 1)])
 c.commit()
 PY
 }
@@ -88,6 +97,7 @@ start_one() {
 start() {
     echo "=== Start stand ==="
     [[ -f "$DB" ]] || { echo "No database yet — copying from production first."; copy_prod_db || return 1; }
+    prepare_db
     printf 'listener %s 127.0.0.1\nallow_anonymous true\n' "$BROKER_PORT" > "$DIR/mosquitto.conf"
     start_one mosquitto mosquitto -c "$DIR/mosquitto.conf"
     sleep 1
@@ -95,6 +105,8 @@ start() {
     (cd "$ROOT/backend" && start_one gateway python3 -m device_gateway)
     (cd "$ROOT/frontend" && start_one frontend npm run dev -- --host 127.0.0.1)
     (cd "$ROOT/tools" && start_one emulator python3 -m house_emulator --port "$BROKER_PORT" --no-console)
+    (cd "$ROOT/tools" && start_one ups python3 -m ups_emulator --nis 13551:serverny --nis 13552:es550 \
+        --mqtt ups_kotelnaya --broker-port "$BROKER_PORT" --scenarios "$UPS_SCENARIOS")
     echo "Waiting for the site..."
     for _ in $(seq 1 60); do
         curl -fs -o /dev/null http://127.0.0.1:5173/ && break
@@ -128,6 +140,21 @@ emulator_console() {
     echo "Console closed. Restart the background emulator with 'start'."
 }
 
+ups_scenario() {
+    echo "UPS: serverny (Серверный), es550 (Кабинет), ups_kotelnaya (Котельная)"
+    echo "Scenarios: normal outage low_voltage replace_battery no_linev comm_lost"
+    read -r -p "UPS: " name
+    read -r -p "Scenario: " sc
+    python3 - "$UPS_SCENARIOS" "$name" "$sc" <<'PY'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+data = json.loads(p.read_text()) if p.exists() else {}
+data[sys.argv[2]] = sys.argv[3]
+p.write_text(json.dumps(data, indent=2))
+print(data)
+PY
+}
+
 logs() {
     read -r -p "Service (${SERVICES[*]}): " name
     [[ -f "$DIR/$name.log" ]] && tail -n 40 "$DIR/$name.log" || echo "No log for '$name'"
@@ -144,6 +171,7 @@ menu() {
         echo "  5) Set local admin password"
         echo "  6) Emulator console (interactive)"
         echo "  7) Show a log"
+        echo "  8) UPS scenario (outage, low voltage, …)"
         echo "  0) Exit"
         read -r -p "> " choice
         case "$choice" in
@@ -154,6 +182,7 @@ menu() {
             5) set_local_password ;;
             6) emulator_console ;;
             7) logs ;;
+            8) ups_scenario ;;
             0) break ;;
             *) echo "?" ;;
         esac

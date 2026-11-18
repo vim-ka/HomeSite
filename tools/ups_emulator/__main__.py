@@ -1,0 +1,73 @@
+"""UPS emulator for the dev stand.
+
+    cd tools && python3 -m ups_emulator --nis 13551:serverny --nis 13552:es550 --mqtt ups_kotelnaya \\
+        --broker-port 18830 --scenarios .dev_stack/ups_scenarios.json
+
+apcupsd UPSes answer NIS on 127.0.0.1:<port>; the esp32-ups board publishes home/devices/<name>/ups (not retained)
+once a minute and at once when it goes mains ↔ battery. Switch a scenario by editing the JSON file:
+{"serverny": "outage"} — normal, outage, low_voltage, replace_battery, no_linev, comm_lost.
+"""
+
+import argparse
+import asyncio
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import aiomqtt
+
+from .mqtt_board import Board
+from .nis import serve_nis
+from .scenarios import Fleet
+
+PUBLISH_EVERY_S = 60
+TICK_S = 2
+
+
+async def run_boards(boards: list[Board], broker_port: int, prefix: str) -> None:
+    last: dict[str, datetime] = {}
+    while True:
+        try:
+            async with aiomqtt.Client("127.0.0.1", broker_port) as client:
+                while True:
+                    now = datetime.now(UTC)
+                    for b in boards:
+                        due = b.name not in last or (now - last[b.name]).total_seconds() >= PUBLISH_EVERY_S
+                        if b.mode_changed(now) or due:
+                            await client.publish(f"{prefix}{b.name}/ups", json.dumps(b.report(now)), retain=False)
+                            last[b.name] = now
+                    await asyncio.sleep(TICK_S)
+        except aiomqtt.MqttError as exc:
+            print(f"MQTT: {exc}; retry in 5 s", flush=True)
+            await asyncio.sleep(5)
+
+
+async def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--nis", action="append", default=[], metavar="PORT:NAME", help="apcupsd NIS server")
+    ap.add_argument("--mqtt", action="append", default=[], metavar="NAME", help="esp32-ups board over MQTT")
+    ap.add_argument("--broker-port", type=int, default=18830)
+    ap.add_argument("--prefix", default="home/devices/")
+    ap.add_argument("--scenarios", type=Path, required=True)
+    args = ap.parse_args()
+
+    if not args.scenarios.exists():
+        names = [n.split(":", 1)[1] for n in args.nis] + args.mqtt
+        args.scenarios.write_text(json.dumps({n: "normal" for n in names}, indent=2))
+    fleet = Fleet(args.scenarios)
+    servers = []
+    for spec in args.nis:
+        port, name = spec.split(":", 1)
+        servers.append(await serve_nis("127.0.0.1", int(port), name, fleet))
+        print(f"NIS {name} on 127.0.0.1:{port}", flush=True)
+    tasks = [asyncio.create_task(s.serve_forever()) for s in servers]
+    if args.mqtt:
+        boards = [Board(n, fleet, booted=datetime.now(UTC)) for n in args.mqtt]
+        tasks.append(asyncio.create_task(run_boards(boards, args.broker_port, args.prefix)))
+        print(f"MQTT boards {', '.join(args.mqtt)} → 127.0.0.1:{args.broker_port}", flush=True)
+    print(f"Scenarios: {args.scenarios}", flush=True)
+    await asyncio.gather(*tasks)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
