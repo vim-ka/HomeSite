@@ -22,6 +22,7 @@ from app.services.gateway_client import GatewayClient
 from app.services.internet_probe import default_router, reachable, target
 from app.services.scheme_service import CONTROLLER_DEVICE, SchemeService
 from app.services.sms_notifier import SmsNotifier
+from app.services.ups_monitor import UpsMonitor
 from app.services.sms_queue import (
     CFG_KEYS,
     DEFAULT_INTERNET_DOWN_MINUTES,
@@ -77,6 +78,9 @@ class HealthState:
     # temperature, night setback, room correction) — None while it is offline
     controller_targets: dict | None = None
 
+    # UPSes (UpsMonitor live state) — /api/v1/ups/state reads it
+    ups: list[dict] = field(default_factory=list)
+
     # Config (exposed to frontend)
     poll_seconds: int = DEFAULT_POLL_INTERVAL
 
@@ -103,6 +107,7 @@ class HealthMonitor:
         self.alarms = AlarmTracker()
         self._now = lambda: datetime.now(UTC)  # replaceable clock (tests)
         self.sms = SmsNotifier(started_at=self._now())
+        self.ups = UpsMonitor()
         self._net: tuple[datetime, dict] | None = None   # last probe: (when, {"internet", "router"})
         self._sms_cleanup_at: datetime | None = None
 
@@ -273,6 +278,7 @@ class HealthMonitor:
                 active_alarms=self.alarms.active_list(),
                 controller_targets=self._targets,
                 active_advice=self.advice.active_list(),
+                ups=self.ups.state(),
                 updated_at=now,
             )
 
@@ -310,13 +316,18 @@ class HealthMonitor:
                 sms_state = {"silent": st["silent"], "failed": st["failed"]}
             except Exception as e:
                 logger.exception("sms_status_error", error=str(e))
+        try:   # own session: a failing UPS poll must not break the alarms (Snapshot keeps the last known UPSes)
+            async with self.session_factory() as s:
+                await self.ups.poll(s, now, gateway_health.get("ups") if gateway_health else None)
+        except Exception as e:
+            logger.exception("ups_poll_error", error=str(e))
         snap = Snapshot(
             now=now,
             services={"gateway": services.get("gateway", False), "mqtt": services.get("mqtt", False)},
             online=c["online"], values=state["values"], relays=c["relays"], flags=c["flags"],
             targets=c["targets"], settings=state["settings"],
             rooms=[(r["name"], None if r["stale"] else r["value"]) for r in state["rooms"]],
-            hb=scheme.heartbeat_data, net=net, sms=sms_state,
+            hb=scheme.heartbeat_data, net=net, sms=sms_state, ups=self.ups.views(),
         )
         # while the controller is unreachable its flags are unknown, not cleared
         hold = () if c["online"] else ("flag:", "pza_", "alm_")
