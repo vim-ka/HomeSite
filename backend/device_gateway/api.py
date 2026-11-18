@@ -119,10 +119,18 @@ def create_gateway_api(
                 for name, hb in handler.heartbeats.items()
             }
 
+        ups = {}
+        if handler:
+            ups = {
+                name: {"timestamp": rep["timestamp"].isoformat(), "data": rep["data"]}
+                for name, rep in getattr(handler, "ups_reports", {}).items()
+            }
+
         return {
             "status": "ok" if connected else "degraded",
             "mqtt_connected": connected,
             "heartbeats": heartbeats,
+            "ups": ups,
             "queued_commands": dispatcher.queued_count,
             "pending_commands": dispatcher.awaiting_ack_count,
             "unsynced_commands": dispatcher.unsynced_count,

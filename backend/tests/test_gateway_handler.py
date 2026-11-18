@@ -309,3 +309,45 @@ async def test_telemetry_publish_failure_is_a_clean_false(engine):
     handler._active_client = Client()
     assert await handler.publish_telemetry("boiler_unit", {"indoor_temp": "20.4"}) is False
     await handler.close()
+
+
+@pytest.mark.asyncio
+async def test_ups_report_stored_and_in_health(engine):
+    """home/devices/{name}/ups → the last report per device, served by /health under "ups"."""
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from device_gateway.api import create_gateway_api
+    from device_gateway.dispatcher import AsyncCommandDispatcher
+
+    handler = MQTTHandler(GatewaySettings(mqtt_broker_host="127.0.0.1"), async_sessionmaker(engine, expire_on_commit=False))
+    report = {"status": ["ONLINE"], "linev": 228.0, "bcharge": 100, "uptime": 60}
+    await handler._handle_message(FakeMessage("home/devices/ups_kotelnaya/ups", report))
+    assert handler.ups_reports["ups_kotelnaya"]["data"] == report
+    assert "ups_kotelnaya" not in handler.heartbeats
+
+    class _Pub:
+        async def publish_grouped(self, *_a):
+            pass
+
+    app = create_gateway_api(dispatcher=AsyncCommandDispatcher(_Pub()), mqtt_connected_fn=lambda: True,
+                             handler=handler, settings=GatewaySettings(internal_api_secret="s"))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://gw") as client:
+        body = (await client.get("/health")).json()
+    assert body["ups"]["ups_kotelnaya"]["data"]["linev"] == 228.0
+    assert body["ups"]["ups_kotelnaya"]["timestamp"].endswith("+00:00")
+    await handler.close()
+
+
+@pytest.mark.asyncio
+async def test_ups_report_bad_json_ignored(engine):
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    handler = MQTTHandler(GatewaySettings(mqtt_broker_host="127.0.0.1"), async_sessionmaker(engine, expire_on_commit=False))
+    msg = FakeMessage("home/devices/ups_kotelnaya/ups", {})
+    msg.payload = b"{not json"
+    await handler._handle_message(msg)
+    msg.payload = b"[1, 2]"
+    await handler._handle_message(msg)
+    assert handler.ups_reports == {}
+    await handler.close()

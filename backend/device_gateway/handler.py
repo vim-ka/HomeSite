@@ -58,6 +58,8 @@ class MQTTHandler:
         self._on_device_boot = on_device_boot
         # Heartbeat tracking: device_name → {timestamp, data}
         self.heartbeats: dict[str, dict] = {}
+        # Last UPS report per device (home/devices/{name}/ups, firmware esp32-ups): {"timestamp", "data"}
+        self.ups_reports: dict[str, dict] = {}
         # Last reported uptime per device — a decrease means the device rebooted
         self._last_uptime: dict[str, float | None] = {}
         self._reboots: dict[str, list[datetime]] = {}
@@ -210,6 +212,21 @@ class MQTTHandler:
             if isinstance(payload_raw, (bytes, bytearray)):
                 payload_raw = payload_raw.decode(errors="replace")
             self._spawn(self._notify_rf_debug(device_name, payload_raw))
+            return
+
+        # UPS report from an esp32-ups board: keep the last one, the backend's UpsMonitor reads it via /health
+        if subtopic == "ups":
+            payload_raw = message.payload
+            if isinstance(payload_raw, (bytes, bytearray)):
+                payload_raw = payload_raw.decode(errors="replace")
+            try:
+                report = json.loads(payload_raw)
+            except (json.JSONDecodeError, TypeError):
+                report = None
+            if not isinstance(report, dict):
+                logger.warning("mqtt_invalid_ups_report", device=device_name)
+                return
+            self.ups_reports[device_name] = {"timestamp": datetime.now(UTC), "data": report}
             return
 
         # Handle heartbeat: home/devices/{name}/heartbeat → track device alive + payload
