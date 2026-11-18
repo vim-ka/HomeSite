@@ -334,3 +334,101 @@ def test_sms_failed_count_in_text():
     got = codes(snap(sms={"silent": False, "failed": 3}))
     assert got["sms_failed"].level == "WARNING" and "3 СМС не отправлено" in got["sms_failed"].text
     assert "sms_phone_silent" not in got
+
+
+# ---- UPS ----
+
+from app.services.alarm_rules import UpsView  # noqa: E402
+from app.services.ups_client import UpsStatus  # noqa: E402
+
+
+def ups(online: bool = True, name: str = "Серверный", battery: str | None = "APCRBC124", watts: int | None = 720,
+        **status) -> UpsView:
+    st = None if status.get("none") else UpsStatus(**{"flags": frozenset({"ONLINE"}), "linev": 228.0, **status})
+    return UpsView(id=1, name=name, battery=battery, watts=watts, online=online, status=st)
+
+
+def ups_alarms(view: UpsView, active: set[str] | None = None, settings: dict | None = None) -> dict[str, Alarm]:
+    s = snap(ups=[view], settings={**snap().settings, **(settings or {})})
+    return {a.code: a for a in evaluate(s, active or set()) if a.code.startswith("ups_")}
+
+
+def test_on_battery_raised():
+    got = ups_alarms(ups(flags=frozenset({"ONBATT"}), bcharge=95.0, timeleft=40.0))
+    a = got["ups_on_battery:1"]
+    assert a.level == "ERROR" and a.delay_s == 30 and a.group is None
+    assert "Нет электричества" in a.text and "«Серверный»" in a.text and "заряд 95%" in a.text and "~40 мин" in a.text
+    # parts without data are left out
+    bare = ups_alarms(ups(flags=frozenset({"ONBATT"})))["ups_on_battery:1"].text
+    assert "заряд" not in bare and "осталось" not in bare
+    assert "ups_on_battery:1" not in ups_alarms(ups())
+
+
+def test_low_battery_by_flag_and_by_threshold():
+    by_flag = ups_alarms(ups(flags=frozenset({"ONBATT", "LOWBATT"}), bcharge=60.0))
+    assert by_flag["ups_low_battery:1"].level == "ERROR" and by_flag["ups_low_battery:1"].delay_s == 0
+    by_pct = ups_alarms(ups(flags=frozenset({"ONBATT"}), bcharge=25.0, timeleft=6.0))
+    assert "ups_low_battery:1" in by_pct and "25%" in by_pct["ups_low_battery:1"].text
+    assert "ups_low_battery:1" not in ups_alarms(ups(flags=frozenset({"ONBATT"}), bcharge=45.0))
+    # a low charge while on mains (charging after an outage) is not an alarm
+    assert "ups_low_battery:1" not in ups_alarms(ups(bcharge=10.0))
+
+
+def test_voltage_low_high_and_hysteresis():
+    low = ups_alarms(ups(linev=190.0))["ups_voltage:1"]
+    assert low.level == "WARNING" and low.delay_s == 120 and "190 В" in low.text and "Серверный" in low.text
+    assert "ups_voltage:1" in ups_alarms(ups(linev=255.0))
+    assert "ups_voltage:1" in ups_alarms(ups(linev=203.0), active={"ups_voltage:1"})   # held: below min + 5
+    assert "ups_voltage:1" not in ups_alarms(ups(linev=206.0), active={"ups_voltage:1"})
+    assert "ups_voltage:1" in ups_alarms(ups(linev=247.0), active={"ups_voltage:1"})   # above max − 5
+    assert "ups_voltage:1" not in ups_alarms(ups(linev=203.0))
+
+
+def test_voltage_rule_silent_without_linev():
+    assert "ups_voltage:1" not in ups_alarms(ups(linev=None))
+    assert "ups_voltage:1" not in unknown(snap(ups=[ups(linev=None)]))
+
+
+def test_voltage_not_checked_on_battery():
+    assert "ups_voltage:1" not in ups_alarms(ups(flags=frozenset({"ONBATT"}), linev=0.0))
+
+
+def test_replace_battery_mentions_part():
+    a = ups_alarms(ups(flags=frozenset({"ONLINE", "REPLACEBATT"})))["ups_replace_battery:1"]
+    assert a.level == "WARNING" and "APCRBC124" in a.text
+    no_part = ups_alarms(ups(flags=frozenset({"ONLINE", "REPLACEBATT"}), battery=None))["ups_replace_battery:1"]
+    assert "()" not in no_part.text
+
+
+def test_selftest_bt_ng():
+    for result in ("BT", "NG"):
+        assert ups_alarms(ups(selftest=result))["ups_selftest:1"].level == "WARNING"
+    assert "ups_selftest:1" not in ups_alarms(ups(selftest="OK"))
+
+
+def test_overload_by_pct_and_flag():
+    by_pct = ups_alarms(ups(loadpct=95.0))["ups_overload:1"]
+    assert by_pct.delay_s == 300 and "95%" in by_pct.text and "684 Вт" in by_pct.text
+    assert "ups_overload:1" in ups_alarms(ups(flags=frozenset({"ONLINE", "OVERLOAD"})))
+    assert "Вт" not in ups_alarms(ups(loadpct=95.0, watts=None))["ups_overload:1"].text
+    assert "ups_overload:1" not in ups_alarms(ups(loadpct=50.0))
+
+
+def test_unreachable_and_holds():
+    view = ups(online=False, flags=frozenset({"ONBATT"}), bcharge=20.0)
+    assert set(ups_alarms(view)) == {"ups_unreachable:1"}
+    assert ups_alarms(view)["ups_unreachable:1"].text == "ИБП «Серверный» не отвечает"
+    held = unknown(snap(ups=[view]))
+    for code in ("ups_on_battery:1", "ups_low_battery:1", "ups_voltage:1", "ups_replace_battery:1",
+                 "ups_selftest:1", "ups_overload:1"):
+        assert code in held
+    assert "ups_unreachable:1" not in held
+    assert set(ups_alarms(ups(online=False, none=True))) == {"ups_unreachable:1"}
+
+
+def test_thresholds_from_settings():
+    tight = {"ups_voltage_min": "210", "ups_voltage_max": "240", "ups_low_battery_pct": "50", "ups_load_max_pct": "60"}
+    assert "ups_voltage:1" in ups_alarms(ups(linev=205.0), settings=tight)
+    assert "ups_voltage:1" in ups_alarms(ups(linev=242.0), settings=tight)
+    assert "ups_low_battery:1" in ups_alarms(ups(flags=frozenset({"ONBATT"}), bcharge=45.0), settings=tight)
+    assert "ups_overload:1" in ups_alarms(ups(loadpct=65.0), settings=tight)

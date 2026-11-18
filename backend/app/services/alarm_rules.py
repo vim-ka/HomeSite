@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.services.controller_flags import CONTROLLER_FLAGS
+from app.services.ups_client import UpsStatus
 
 LEVEL_RANK = {"INFO": 0, "WARNING": 1, "ERROR": 2}
 
@@ -48,6 +49,22 @@ class Alarm:
 
 
 @dataclass
+class UpsView:
+    """One enabled UPS as the rules see it (UpsMonitor.views()): online = answering, status = its last answer."""
+    id: int
+    name: str
+    battery: str | None          # replacement battery part number, for «пора менять батарею (…)»
+    watts: int | None
+    online: bool
+    status: UpsStatus | None
+
+
+UPS_VOLTAGE_HYSTERESIS = 5.0
+UPS_CODES = ("ups_on_battery", "ups_low_battery", "ups_voltage", "ups_replace_battery", "ups_selftest",
+             "ups_overload", "ups_unreachable")
+
+
+@dataclass
 class Snapshot:
     now: datetime
     services: dict[str, bool]                 # gateway, mqtt
@@ -62,6 +79,7 @@ class Snapshot:
     net: dict = field(default_factory=dict)   # {"internet": bool|None, "router": bool|None, "down_s": int}; {} = no probe
     #                                           internet None = the probe failed (unknown, alarms held)
     sms: dict = field(default_factory=dict)   # {"silent": bool, "failed": int} — the SMS phone queue
+    ups: list[UpsView] = field(default_factory=list)   # enabled UPSes (UPS monitoring)
 
 
 def _fmt(v: float) -> str:
@@ -209,7 +227,50 @@ def evaluate(s: Snapshot, active: set[str]) -> list[Alarm]:
     if failed > 0:
         add(Alarm("sms_failed", "WARNING", f"{failed} СМС не отправлено — смотрите журнал СМС"))
 
+    for view in s.ups:
+        out.extend(_ups_alarms(view, s.settings, active))
+
     return [a for a in out if a is not None]
+
+
+def _ups_alarms(u: UpsView, settings: dict[str, str], active: set[str]) -> list[Alarm]:
+    """Alarms of one UPS; each is its own problem (no group). A field the UPS doesn't report keeps its rule silent."""
+    if not u.online:
+        return [Alarm(f"ups_unreachable:{u.id}", "WARNING", f"ИБП «{u.name}» не отвечает")]
+    st = u.status
+    if st is None:
+        return []
+    out: list[Alarm] = []
+    charge = f"заряд {st.bcharge:.0f}%" if st.bcharge is not None else None
+    left = f"осталось ~{st.timeleft:.0f} мин" if st.timeleft is not None else None
+    if st.on_battery:
+        text = ", ".join(p for p in (f"Нет электричества: «{u.name}» работает от батареи", charge, left) if p)
+        out.append(Alarm(f"ups_on_battery:{u.id}", "ERROR", text, 30))
+    low_pct = _num(settings, "ups_low_battery_pct", 30)
+    if "LOWBATT" in st.flags or (st.on_battery and st.bcharge is not None and st.bcharge < low_pct):
+        tail = ", ".join(p for p in (charge, left) if p)
+        out.append(Alarm(f"ups_low_battery:{u.id}", "ERROR", f"«{u.name}»: батарея садится" + (f" — {tail}" if tail else "")))
+    if not st.on_battery and st.linev is not None:
+        v_min = _num(settings, "ups_voltage_min", 200)
+        v_max = _num(settings, "ups_voltage_max", 250)
+        code = f"ups_voltage:{u.id}"
+        margin = UPS_VOLTAGE_HYSTERESIS if code in active else 0.0
+        if st.linev < v_min + margin or st.linev > v_max - margin:
+            out.append(Alarm(code, "WARNING", f"Напряжение в сети {st.linev:.0f} В («{u.name}»)", 120))
+    if "REPLACEBATT" in st.flags:
+        part = f" ({u.battery})" if u.battery else ""
+        out.append(Alarm(f"ups_replace_battery:{u.id}", "WARNING", f"«{u.name}»: пора менять батарею{part}"))
+    if st.selftest in ("BT", "NG"):
+        out.append(Alarm(f"ups_selftest:{u.id}", "WARNING", f"«{u.name}»: самотест батареи не прошёл"))
+    load_max = _num(settings, "ups_load_max_pct", 90)
+    if "OVERLOAD" in st.flags or (st.loadpct is not None and st.loadpct > load_max):
+        if st.loadpct is None:
+            text = f"«{u.name}»: перегрузка"
+        else:
+            watts = f" ({st.loadpct * u.watts / 100:.0f} Вт)" if u.watts else ""
+            text = f"«{u.name}»: нагрузка {st.loadpct:.0f}%{watts}"
+        out.append(Alarm(f"ups_overload:{u.id}", "WARNING", text, 300))
+    return out
 
 
 def unknown(s: Snapshot) -> set[str]:
@@ -227,6 +288,9 @@ def unknown(s: Snapshot) -> set[str]:
             codes |= {"internet_down", "lan_down"}
         elif s.net.get("internet") is False and s.net.get("router") is False:
             codes.add("internet_down")
+    for view in s.ups:   # a silent UPS says nothing about the mains or its battery: hold its alarms
+        if not view.online:
+            codes |= {f"{code}:{view.id}" for code in UPS_CODES if code != "ups_unreachable"}
     return codes
 
 
