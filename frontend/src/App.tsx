@@ -6,6 +6,7 @@ import DashboardPage from "@/pages/DashboardPage";
 import SchemePage from "@/pages/SchemePage";
 import HeatingPage from "@/pages/HeatingPage";
 import WaterSupplyPage from "@/pages/WaterSupplyPage";
+import UpsPage from "@/pages/UpsPage";
 import StatisticsPage from "@/pages/StatisticsPage";
 import EventsPage from "@/pages/EventsPage";
 import SettingsPage from "@/pages/SettingsPage";
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="heating" element={<HeatingPage />} />
         <Route path="water-supply" element={<WaterSupplyPage />} />
         <Route path="statistics" element={<StatisticsPage />} />
+        <Route path="ups" element={<UpsPage />} />
         <Route path="events" element={<EventsPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="sms" element={<Navigate to="/settings#sms" replace />} />

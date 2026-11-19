@@ -1,18 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import {
-  LayoutDashboard,
-  Workflow,
-  Flame,
-  Droplets,
-  BarChart3,
-  ScrollText,
-  Settings,
-  Info,
-  PanelLeftClose,
-  LogOut,
-} from "lucide-react";
+import { PanelLeftClose, LogOut } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
 import { useWebSocket } from "@/hooks/useWebSocket";
 import AlertBell from "@/components/AlertBell";
@@ -22,17 +11,8 @@ import LanguageToggle from "@/components/LanguageToggle";
 import ServiceStatus from "@/components/ServiceStatus";
 import { cn } from "@/lib/utils";
 import { initialSidebarCollapsed } from "@/components/layoutPrefs";
+import { NAV_ITEMS } from "@/components/navItems";
 
-const NAV_ITEMS = [
-  { to: "/dashboard", key: "dashboard", icon: LayoutDashboard },
-  { to: "/scheme", key: "scheme", icon: Workflow },
-  { to: "/heating", key: "heating", icon: Flame },
-  { to: "/water-supply", key: "waterSupply", icon: Droplets },
-  { to: "/statistics", key: "statistics", icon: BarChart3 },
-  { to: "/events", key: "events", icon: ScrollText },
-  { to: "/settings", key: "settings", icon: Settings },
-  { to: "/about", key: "about", icon: Info },
-] as const;
 
 export default function Layout() {
   const { t, i18n } = useTranslation();
