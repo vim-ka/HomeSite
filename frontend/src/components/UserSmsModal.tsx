@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "@/api/client";
 import Modal from "@/components/Modal";
 
-export const SMS_CATEGORIES = ["critical", "warning", "link", "internet", "test"] as const;
+export const SMS_CATEGORIES = ["critical", "warning", "link", "internet", "power", "test"] as const;
 
 interface Props {
   open: boolean;

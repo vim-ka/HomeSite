@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Radio, Users, Database, Download, MapPin, Cpu, Waypoints, Radar, Wrench, CircuitBoard, SlidersHorizontal, MessageSquare } from "lucide-react";
+import { Radio, Users, Database, Download, MapPin, Cpu, Waypoints, Radar, Wrench, CircuitBoard, SlidersHorizontal, MessageSquare, BatteryCharging } from "lucide-react";
 import api, { authFetch } from "@/api/client";
 import { useAuthStore } from "@/stores/authStore";
 import { useThemeStore } from "@/stores/themeStore";
 import CollapsibleSection from "@/components/CollapsibleSection";
+import UpsSettingsSection from "@/components/UpsSettingsSection";
 import TimeInput from "@/components/TimeInput";
 import TipLabel from "@/components/TipLabel";
 import { useToast } from "@/components/Toast";
@@ -1836,7 +1837,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!hash) return;
-    const equipmentHashes = ["pending-sensors", "sensors", "sensor-types", "mount-points", "rooms", "heating-circuits", "actuators"];
+    const equipmentHashes = ["pending-sensors", "sensors", "sensor-types", "mount-points", "rooms", "heating-circuits", "actuators", "ups"];
     const infraHashes = ["mqtt", "gateway", "database"];
     if (equipmentHashes.includes(hash)) setActiveTab("equipment");
     else if (hash === "system" || hash === "users") setActiveTab("system");
@@ -2466,6 +2467,12 @@ export default function SettingsPage() {
             onSaved={() => queryClient.invalidateQueries({ queryKey: ["catalog-mount-points"] })}
             editMountPoint={editMountPoint}
           />
+        </CollapsibleSection>
+      )}
+
+      {isAdmin && activeTab === "equipment" && (
+        <CollapsibleSection title={t("ups.title")} icon={BatteryCharging} id="ups" forceOpen={hash === "ups"}>
+          <UpsSettingsSection />
         </CollapsibleSection>
       )}
 

@@ -10,12 +10,12 @@ vi.mock("@/api/client", () => ({ default: { put: vi.fn() } }));
 const wrap = (el: React.ReactNode) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{el}</QueryClientProvider>);
 
-const LABELS = ["Аварии", "Предупреждения", "Связь с контроллером", "Интернет", "Тестовые СМС"];
+const LABELS = ["Аварии", "Предупреждения", "Связь с контроллером", "Интернет", "Электричество", "Тестовые СМС"];
 
 beforeEach(() => { vi.mocked(api.put).mockReset(); });
 
 describe("UserSmsModal", () => {
-  it("shows the phone and five category checkboxes with the current state", () => {
+  it("shows the phone and six category checkboxes with the current state", () => {
     wrap(<UserSmsModal open onClose={() => {}} userId={3} username="ivan" phone="+79161234567" categories={["critical", "test"]} />);
     expect(screen.getByDisplayValue("+79161234567")).toBeInTheDocument();
     for (const l of LABELS) expect(screen.getByLabelText(l)).toBeInTheDocument();
