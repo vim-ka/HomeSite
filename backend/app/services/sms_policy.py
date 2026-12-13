@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 from typing import Literal
 
-from app.services.alarm_rules import LEVEL_RANK, Alarm
+from app.services.alarm_rules import BOARD_LOST, LEVEL_RANK, Alarm
 
 BANNER_ONLY = {"alarm_check_failed", "lan_down", "sms_phone_silent", "sms_failed"}
 BANNER_ONLY_PREFIXES = ("ups_unreachable:",)
@@ -22,7 +22,7 @@ def problem_key(a: Alarm) -> str:
 
 
 def category(a: Alarm) -> str:
-    if a.group == "link":
+    if a.group == "link" or a.code.startswith(BOARD_LOST):
         return "link"
     if a.code == "internet_down":
         return "internet"

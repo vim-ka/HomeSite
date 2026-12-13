@@ -49,7 +49,8 @@ def live_view(live: dict) -> dict:
         "id": live["id"], "name": live["name"], "model": live.get("model"),
         "model_title": model.title if model else live.get("model"), "battery": model.battery if model else None,
         "watts": live.get("watts"), "powers": live.get("powers", ""), "source": live.get("source"),
-        "boiler_room": bool(live.get("boiler_room")), "online": bool(live.get("online")),
+        "boiler_room": bool(live.get("boiler_room")),
+        "online": bool(live.get("online")) and status is not None,   # never answered yet = no link
         "last_ok": live.get("last_ok"), "status": status,
     }
 

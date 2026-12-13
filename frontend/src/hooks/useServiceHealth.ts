@@ -1,11 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { authFetch } from "@/api/client";
 
+export type SmsHealth = "ok" | "no_phone" | "failed" | "silent";
+
 export interface ServiceHealth {
   backend: boolean;
   database: boolean;
   gateway: boolean;
   mqtt: boolean;
+  /** SMS phone; null while SMS is off or not checked yet */
+  sms?: SmsHealth | null;
   poll_seconds?: number;
 }
 
@@ -18,6 +22,8 @@ export interface SensorHealth {
 export interface DeviceHealth {
   total: number;
   online: number;
+  /** All boards (Settings → «Платы»), not only the ones that take commands */
+  boards: { total: number; online: number };
   pending_commands: number;
   unsynced_commands: number;
 }
@@ -64,7 +70,7 @@ export function useServiceHealth() {
       if (e instanceof DOMException && e.name === "AbortError") return;
       setHealth({ backend: false, database: false, gateway: false, mqtt: false });
       setSensors((prev) => prev ? { ...prev, active: 0 } : null);
-      setDevices((prev) => prev ? { ...prev, online: 0 } : null);
+      setDevices((prev) => prev ? { ...prev, online: 0, boards: { ...prev.boards, online: 0 } } : null);
     }
   }, []);
 

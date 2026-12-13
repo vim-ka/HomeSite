@@ -15,29 +15,40 @@ const COIL_X0 = 14, COIL_X1 = 66;   // across the tank, clear of its rounded wal
 const COIL_BOTTOM = 136;            // the TEH lives below
 
 /**
- * The coil as a helix seen from the side, from the inlet down to the outlet: front half-turns go
- * one way, back half-turns (drawn dimmer, behind) come back. One path in the flow direction.
+ * The coil as a helix seen from the side and slightly above, from the inlet down to the outlet: front
+ * half-turns sag, back half-turns (drawn dimmer, behind) arch up. At the sides the line is vertical, so
+ * the halves join without a kink. One path in the flow direction.
  */
 export function coilPath(c: Pick<CoilDef, "side" | "inY" | "outY">): { front: string; back: string; all: string } {
   const wall = c.side === "left" ? 0 : 80;
-  const near = c.side === "left" ? COIL_X0 : COIL_X1, far = c.side === "left" ? COIL_X1 : COIL_X0;
+  const near = c.side === "left" ? COIL_X0 : COIL_X1;
   const top = c.inY, bottom = Math.min(c.outY, COIL_BOTTOM);
   const pitch = (bottom - top) / TURNS;
-  const rx = (COIL_X1 - COIL_X0) / 2, ry = pitch * 0.45;
-  const sweepFront = c.side === "left" ? 1 : 0;
+  const cx = (COIL_X0 + COIL_X1) / 2, rx = near - cx, ry = pitch * 0.35;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  // a quarter turn of x = cx + rx·cos t, y = top + pitch·t/2π + ry·sin t as a Bézier with the exact end tangents
+  const at = (t: number) => ({
+    x: cx + rx * Math.cos(t), y: top + (pitch * t) / (2 * Math.PI) + ry * Math.sin(t),
+    dx: -rx * Math.sin(t), dy: pitch / (2 * Math.PI) + ry * Math.cos(t),
+  });
+  const quarter = (n: number) => {
+    const p = at((n * Math.PI) / 2), q = at(((n + 1) * Math.PI) / 2), k = Math.PI / 6;
+    return ` C${r(p.x + k * p.dx)} ${r(p.y + k * p.dy)} ${r(q.x - k * q.dx)} ${r(q.y - k * q.dy)} ${r(q.x)} ${r(q.y)}`;
+  };
+  const start = (n: number) => { const p = at((n * Math.PI) / 2); return `M${r(p.x)} ${r(p.y)}`; };
   let all = `M${wall} ${top} H${near}`;
   const front: string[] = [], back: string[] = [];
-  for (let i = 0; i < TURNS; i++) {
-    const y = top + i * pitch;
-    front.push(`M${near} ${y} A${rx} ${ry} 0 0 ${sweepFront} ${far} ${y + pitch / 2}`);
-    back.push(`M${far} ${y + pitch / 2} A${rx} ${ry} 0 0 ${1 - sweepFront} ${near} ${y + pitch}`);
-    all += ` A${rx} ${ry} 0 0 ${sweepFront} ${far} ${y + pitch / 2} A${rx} ${ry} 0 0 ${1 - sweepFront} ${near} ${y + pitch}`;
+  for (let n = 0; n < TURNS * 4; n += 4) {
+    const f = quarter(n) + quarter(n + 1), b = quarter(n + 2) + quarter(n + 3);
+    front.push(start(n) + f);
+    back.push(start(n + 2) + b);
+    all += f + b;
   }
   // the outlet below the coil (the tall layout's return is lower than the TEH top): down along the wall side
   const tail = c.outY > bottom ? ` V${c.outY}` : "";
   const exit = ` H${wall}`;
   return {
-    front: [`M${wall} ${top} H${near}`, ...front].join(" "),
+    front: `M${wall} ${top} H${near} ${front.join(" ")}`,
     back: `${back.join(" ")} M${near} ${bottom}${tail}${exit}`,
     all: all + tail + exit,
   };

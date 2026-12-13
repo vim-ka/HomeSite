@@ -208,6 +208,7 @@ def create_app() -> FastAPI:
             "database": s.database,
             "gateway": s.gateway,
             "mqtt": s.mqtt,
+            "sms": s.sms,   # ok / no_phone / failed / silent; null while SMS is off
             "poll_seconds": s.poll_seconds,
             # Lets the UI flag a monitor that stopped updating
             "updated_at": s.updated_at.isoformat(),
@@ -230,6 +231,8 @@ def create_app() -> FastAPI:
         from datetime import UTC, datetime
 
         from app.models.config import Actuator
+        from app.models.ups import Ups
+        from app.services.boards import detected_boards
 
         monitor = request.app.state.health_monitor
         s = monitor.state
@@ -239,6 +242,8 @@ def create_app() -> FastAPI:
         async with AsyncSessionLocal() as session:
             result = await session.execute(select(Actuator))
             actuators = result.scalars().all()
+            ups_boards = (await session.execute(
+                select(Ups.id, Ups.device).where(Ups.enabled.is_(True), Ups.source == "mqtt"))).all()
 
             # Get heartbeat timeout from config
             from app.models.config import ConfigKV
@@ -256,6 +261,7 @@ def create_app() -> FastAPI:
         pending_commands = 0
         unsynced_commands = 0
         heartbeats: dict = {}
+        gateway_health: dict | None = None
         try:
             async with httpx.AsyncClient(base_url=settings.device_gateway_url, timeout=2.0) as client:
                 resp = await client.get("/health")
@@ -264,6 +270,7 @@ def create_app() -> FastAPI:
                     pending_commands = gw.get("pending_commands", 0)
                     unsynced_commands = gw.get("unsynced_commands", 0)
                     heartbeats = gw.get("heartbeats", {})
+                    gateway_health = gw
         except Exception:
             pass
 
@@ -295,13 +302,26 @@ def create_app() -> FastAPI:
                 "name": act.name,
                 "mqtt_device_name": act.mqtt_device_name,
                 "description": act.description,
+                "role": act.role,
                 "online": online,
                 "last_heartbeat": last_heartbeat,
                 "heartbeat_data": heartbeat_data,
             })
 
+        known = {a.mqtt_device_name for a in actuators} | {u.device for u in ups_boards}
+        detected = detected_boards(gateway_health or {}, known, now, hb_timeout)
+        ups_online = {u["id"] for u in s.ups if u["online"] and u["status"]}
         return {
             "devices": devices,
+            # The watched boards for the header: added in Settings → «Платы» + UPS boards
+            "boards": {
+                "total": len(actuators) + len(ups_boards),
+                "online": online_count + sum(u.id in ups_online for u in ups_boards),
+            },
+            # On the air but not added: the settings offer to add them
+            "detected": detected,
+            # False: the gateway did not answer, so "online: false" above means "unknown"
+            "gateway": gateway_health is not None,
             "total": len(actuators),
             "online": online_count,
             "pending_commands": pending_commands,

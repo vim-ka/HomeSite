@@ -432,3 +432,11 @@ def test_thresholds_from_settings():
     assert "ups_voltage:1" in ups_alarms(ups(linev=242.0), settings=tight)
     assert "ups_low_battery:1" in ups_alarms(ups(flags=frozenset({"ONBATT"}), bcharge=45.0), settings=tight)
     assert "ups_overload:1" in ups_alarms(ups(loadpct=65.0), settings=tight)
+
+
+def test_alarms_of_a_switched_off_feature_clear_at_once():
+    t = AlarmTracker()
+    silent = Alarm("sms_phone_silent", "ERROR", "Телефон СМС не на связи")
+    t.update([silent], NOW)
+    _, cleared = t.update([], NOW + timedelta(seconds=5), off_codes={"sms_phone_silent"})
+    assert cleared == [silent] and t.active == {}

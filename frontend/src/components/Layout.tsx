@@ -8,6 +8,7 @@ import AlertBell from "@/components/AlertBell";
 import AlarmBanner from "@/components/AlarmBanner";
 import ThemeToggle from "@/components/ThemeToggle";
 import LanguageToggle from "@/components/LanguageToggle";
+import SegmentText from "@/components/SegmentText";
 import ServiceStatus from "@/components/ServiceStatus";
 import { cn } from "@/lib/utils";
 import { initialSidebarCollapsed } from "@/components/layoutPrefs";
@@ -120,7 +121,7 @@ export default function Layout() {
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Header */}
         <header className="flex h-14 items-center justify-between border-b border-gray-200 bg-white px-4 shadow-sm">
-          <span className="hidden text-sm text-gray-500 md:inline">{formattedDate}</span>
+          <SegmentText text={formattedDate} className="hidden shrink-0 text-gray-500 min-[1240px]:block" />
           <ServiceStatus />
           <div className="flex items-center gap-4">
             <LanguageToggle />

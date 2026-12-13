@@ -10,7 +10,7 @@ vi.mock("@/api/client", () => ({ default: { put: vi.fn() } }));
 const wrap = (el: React.ReactNode) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{el}</QueryClientProvider>);
 
-const LABELS = ["Аварии", "Предупреждения", "Связь с контроллером", "Интернет", "Электричество", "Тестовые СМС"];
+const LABELS = ["Аварии", "Предупреждения", "Связь с контроллером и платами", "Интернет", "Электричество", "Тестовые СМС"];
 
 beforeEach(() => { vi.mocked(api.put).mockReset(); });
 

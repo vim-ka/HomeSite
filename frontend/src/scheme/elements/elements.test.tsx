@@ -80,6 +80,18 @@ describe("scheme elements", () => {
     expect(container.querySelector("[data-part='coil-flow']")).not.toBeNull();
   });
 
+  it.each(["left", "right"] as const)("tank coil (%s) is one smooth line: no kinks where the turns join", (side) => {
+    const { all } = coilPath({ side, inY: 50, outY: 130 });
+    const curves = [...all.matchAll(/C([-\d. ]+)/g)].map((m) => m[1]!.trim().split(" ").map(Number));
+    expect(curves).toHaveLength(20);                     // 5 turns by quarters
+    for (let i = 1; i < curves.length; i++) {
+      const [, , ax, ay, x, y] = curves[i - 1]! as [number, number, number, number, number, number];
+      const [bx, by] = curves[i]! as [number, number];
+      const inDir = Math.atan2(y - ay, x - ax), outDir = Math.atan2(by - y, bx - x);
+      expect(Math.cos(inDir - outDir)).toBeGreaterThan(0.999);
+    }
+  });
+
   it("tall tank: an outlet below the coil drops along the wall side, clear of the TEH", () => {
     const { all } = coilPath({ side: "right", inY: 33, outY: 167 });
     expect(all.endsWith("V167 H80")).toBe(true);

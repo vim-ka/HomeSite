@@ -102,7 +102,7 @@ async def main() -> None:
     async def watchdog() -> None:
         """Check for unacknowledged commands and stale heartbeats."""
         from datetime import UTC, datetime
-        from device_gateway.config_db import load_device_prefixes, load_mqtt_from_db
+        from device_gateway.config_db import load_mqtt_from_db
 
         await asyncio.sleep(10)  # Initial delay
         while True:
@@ -131,9 +131,7 @@ async def main() -> None:
                                    f"{MAX_RETRIES} повторов — настройка не синхронизирована",
                     })
 
-                # Heartbeat timeouts; command devices (the controller) are the backend's no-link alarm
-                command_devices = {name for _prefix, name in await load_device_prefixes(settings.database_url)}
-                events.extend(handler.check_heartbeats(datetime.now(UTC), hb_timeout, command_devices))
+                handler.check_heartbeats(datetime.now(UTC), hb_timeout)
 
                 # Write events to DB
                 if events:

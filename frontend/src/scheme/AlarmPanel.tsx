@@ -11,6 +11,8 @@ import { fmtTime } from "@/lib/utils";
 export function AlarmPanel({ state, collapsible, canAct = false }: { state: SchemeState; collapsible: boolean; canAct?: boolean }) {
   const [open, setOpen] = useState(!collapsible || state.alarms.length > 0);
   const bad = state.alarms.length > 0;
+  const fresh = state.alarms.some((a) => !a.acked);   // acknowledged alarms: steady lamp, no blinking
+  const muted = bad ? "text-red-900/70" : "text-gray-500";   // the panel stays light red in the dark theme too
   const hints = manualHints(state);
   const ack = useAckAlarms();
   const qc = useQueryClient();
@@ -24,7 +26,7 @@ export function AlarmPanel({ state, collapsible, canAct = false }: { state: Sche
     <section className={`rounded-lg border p-3 text-sm ${bad ? "border-red-300 bg-red-50" : "border-gray-200 bg-white"}`}>
       <button type="button" className={`flex w-full items-center gap-2 font-semibold ${bad ? "text-red-800" : "text-gray-800"}`}
               onClick={() => collapsible && setOpen(!open)} aria-expanded={open}>
-        <span className={`inline-block h-2.5 w-2.5 rounded-full ${bad ? "bg-red-500 scheme-blink" : "bg-emerald-500"}`} />
+        <span className={`inline-block h-2.5 w-2.5 rounded-full ${bad ? `bg-red-500 ${fresh ? "scheme-blink" : ""}` : "bg-emerald-500"}`} />
         Сигнализация {bad ? `(${state.alarms.length})` : "— аварий нет"}
         {collapsible && <span className="ml-auto text-gray-400">{open ? "▴" : "▾"}</span>}
       </button>
@@ -39,7 +41,7 @@ export function AlarmPanel({ state, collapsible, canAct = false }: { state: Sche
       {open && (
         <>
           {state.alarms.map((a) => (
-            <div key={a.code} className={`mt-1 flex items-start gap-2 ${a.acked ? "text-gray-500" : a.level === "ERROR" ? "text-red-700" : "text-amber-700"}`}>
+            <div key={a.code} className={`mt-1 flex items-start gap-2 ${a.acked ? muted : a.level === "ERROR" ? "text-red-700" : "text-amber-700"}`}>
               <span className="flex-1">{a.text}{a.acked && <span className="text-xs"> · подтверждено</span>}</span>
               {canAct && !a.acked && (
                 <button type="button" onClick={() => ack.mutate([a.code])} disabled={ack.isPending}
@@ -56,7 +58,7 @@ export function AlarmPanel({ state, collapsible, canAct = false }: { state: Sche
             </button>
           )}
           {mute.isError && <div className="mt-1 text-xs text-red-700">Не удалось заглушить зуммер — шлюз недоступен</div>}
-          <div className="mt-2 space-y-0.5 text-xs text-gray-500">
+          <div className={`mt-2 space-y-0.5 text-xs ${muted}`}>
             {state.events.map((e, i) => <div key={i}>{e.ts ? fmtTime(e.ts) : ""} {e.text}</div>)}
           </div>
           <Link to="/events" className="mt-1 inline-block text-xs text-primary-600">→ Журнал</Link>

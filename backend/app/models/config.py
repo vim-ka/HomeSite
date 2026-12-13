@@ -21,7 +21,7 @@ class ConfigKV(Base, TimestampMixin):
 
 
 class Actuator(Base):
-    """Physical actuator device that receives MQTT commands (e.g. boiler controller, relay module)."""
+    """A board added in Settings → «Платы»: it may take settings over MQTT, and its silence raises an alarm."""
 
     __tablename__ = "actuators"
 
@@ -29,6 +29,8 @@ class Actuator(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     mqtt_device_name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # What the board does (BOARD_ROLES): ties it to its box on the architecture diagram
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="other", server_default="other")
 
     def __repr__(self) -> str:
         return f"<Actuator {self.name} ({self.mqtt_device_name})>"

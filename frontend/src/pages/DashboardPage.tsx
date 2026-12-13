@@ -22,6 +22,7 @@ import { useDashboard } from "@/hooks/useDashboard";
 import type { ClimateRoom, HeatingCircuit, WaterSupplyItem } from "@/hooks/useDashboard";
 import { fmt, cn } from "@/lib/utils";
 import CollapsibleSection from "@/components/CollapsibleSection";
+import PowerSection from "@/components/PowerSection";
 
 const ROOM_ICONS: Record<string, LucideIcon> = {
   "Гостиная": Sofa,
@@ -286,6 +287,7 @@ export default function DashboardPage() {
         )}
       </CollapsibleSection>
 
+      <PowerSection />
     </div>
   );
 }

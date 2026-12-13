@@ -58,6 +58,14 @@ which `/scheme/state` returns as `alarms`. Add a new alarm as a rule with a test
 unacknowledged alarms in a banner on every page (`AlarmBanner`) and counts them on the bell. Acknowledgements
 live in memory (a backend restart shows active alarms as new again).
 
+**Boards** (Settings → «Платы», table `actuators`): an added board is watched — silence raises `board_lost:<mqtt name>`
+(ERROR; the boiler controller has its own `no_link`, UPS boards `ups_unreachable`); a board nobody added is not counted,
+shown or logged, the settings only offer to add it (`services/boards.py`, `/health/devices` → `detected`). Its `role`
+ties it to the box of its kind on the About diagram (`hooks/useBoards.ts`: one box per kind, however many boards).
+
+**Version** (About): major.minor of `frontend/package.json` + commit count, set at build time (`vite.config.ts`);
+«Что нового» is written by hand in `frontend/src/changelog.ts` — add a line with every feature.
+
 **Efficiency advice** (not alarms: no banner, no buzzer, level INFO): the HealthMonitor also feeds every scheme state
 into `app/services/advice_rules.py` — supply − return of the boiler / radiators / floor averaged over 30 min of steady
 operation (pump on ≥ 10 min, no night-setback switch for 15 min), the boiler return (< 50 °C on the non-condensing boiler),

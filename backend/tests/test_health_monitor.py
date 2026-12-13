@@ -373,3 +373,23 @@ async def test_a_failing_probe_holds_an_active_internet_alarm(engine, db_session
         clock["now"] = NOW + timedelta(seconds=61 * i)
         await m._check()
     assert "internet_down" in [a["code"] for a in m.state.active_alarms]
+
+
+async def test_sms_health_for_the_header(engine, db_session, monkeypatch):
+    m = await _sms_setup(engine, db_session, monkeypatch)
+    await m._check()
+    assert m.state.sms == "no_phone"                  # switched on, no phone has ever polled
+    poll = ConfigKV(key="sms_last_poll_at", value=(NOW - timedelta(minutes=1)).isoformat())
+    db_session.add_all([poll, ConfigKV(key="sms_key_live_hash", value="x")])
+    await db_session.commit()
+    await m._check()
+    assert m.state.sms == "ok"
+    poll.value = (NOW - timedelta(days=1)).isoformat()
+    await db_session.commit()
+    await m._check()
+    assert m.state.sms == "silent"
+    row = (await db_session.execute(select(ConfigKV).where(ConfigKV.key == "sms_enabled"))).scalar_one()
+    row.value = "0"
+    await db_session.commit()
+    await m._check()
+    assert m.state.sms is None

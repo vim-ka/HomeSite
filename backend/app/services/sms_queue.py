@@ -326,14 +326,25 @@ async def phone_status(session: AsyncSession, now: datetime, poll_s: int) -> dic
     """Live-queue health: last poll, whether the phone is silent too long, pending items, failed messages."""
     last_raw = await _get(session, "sms_last_poll_at")
     last = _parse_ts(last_raw)
+    limit = max(SILENT_MIN_S, 3 * poll_s)
     silent = False
     if await _get(session, "sms_key_live_hash") and await _has_recipient(session):
         since = last or _parse_ts(await _get(session, "sms_key_live_issued_at"))
         if since is not None:
-            silent = (now - since).total_seconds() > max(SILENT_MIN_S, 3 * poll_s)
+            silent = (now - since).total_seconds() > limit
     pending = (await session.execute(select(func.count()).select_from(SmsItem).where(
         SmsItem.state == "pending", SmsItem.is_test.is_(False)))).scalar_one()
     failed = (await session.execute(select(func.count()).select_from(SmsMessage).where(
         SmsMessage.state == "failed", SmsMessage.is_test.is_(False)))).scalar_one()
     return {"last_poll_at": last.isoformat() if last else None, "silent": silent,
+            "online": last is not None and (now - last).total_seconds() <= limit,
             "pending": pending, "failed": failed}
+
+
+def phone_health(status: dict) -> str:
+    """One word for the header indicator: silent (an alarm too) / no_phone (not set up yet) / failed / ok."""
+    if status["silent"]:
+        return "silent"
+    if not status["online"]:
+        return "no_phone"
+    return "failed" if status["failed"] else "ok"

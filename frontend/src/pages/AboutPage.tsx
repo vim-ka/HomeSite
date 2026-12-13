@@ -2,8 +2,12 @@ import { useState, useEffect, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Maximize2, Minus, Plus, X } from "lucide-react";
+import { Link } from "react-router-dom";
 import api from "@/api/client";
+import { useBoards, type BoardInfo, type BoardKey } from "@/hooks/useBoards";
+import { useSmsEnabled } from "@/hooks/useSmsEnabled";
 import { useAuthStore } from "@/stores/authStore";
+import VersionCard from "@/components/VersionCard";
 import ControllerWiring from "./about/ControllerWiring";
 import PanelMeterWiring from "./about/PanelMeterWiring";
 import RfGatewayWiring from "./about/RfGatewayWiring";
@@ -160,17 +164,17 @@ const NODE_DETAILS: Record<NodeId, NodeDetail> = {
     ],
   },
   upsBoard: {
-    title: "Плата ИБП котельной (в работе)",
+    title: "Плата ИБП",
     subtitle: () => "ESP32 + MAX3232 · прошивка esp32-ups",
-    description: "Читает Smart-UPS 750 по COM-порту (протокол APC «Smart») и публикует его состояние в MQTT.",
+    description: "Плата на каждый ИБП, рядом с которым нет компьютера. Читает Smart-UPS по COM-порту (протокол APC «Smart») и публикует его состояние в MQTT.",
     items: [
       "Напряжение сети, заряд, время работы, нагрузка, режим",
       "«От батареи» → тревога и СМС «нет электричества»",
-      "Стоит в щите котельной, питание от его БП (щит — от ИБП)",
+      "В котельной: в щите, питание от его БП (щит — от ИБП)",
     ],
   },
   panelMeter: {
-    title: "Узел учёта сети (в планах)",
+    title: "Узел учёта сети",
     subtitle: () => "ESP32 + PZEM-004T · щиток дома",
     description: "Меряет ввод дома: напряжение, ток, мощность, кВт·ч. Без резерва — пропажу света сообщают ИБП.",
     items: [
@@ -180,7 +184,7 @@ const NODE_DETAILS: Record<NodeId, NodeDetail> = {
     ],
   },
   apcupsd: {
-    title: "apcupsd (в работе)",
+    title: "apcupsd",
     subtitle: () => "Хост Windows с ВМ · порт 3551",
     description: "ИБП с USB читает программа apcupsd на компьютере рядом; бэкенд опрашивает её по сети.",
     items: [
@@ -201,16 +205,26 @@ const NODE_DETAILS: Record<NodeId, NodeDetail> = {
   },
 };
 
+/** Live state of a box (nothing for boxes that have none) and where the device is set up. */
+type Boards = Record<BoardKey, BoardInfo>;
+const boardOf = (boards: Boards, id: NodeId): BoardInfo | undefined => (id in boards ? boards[id as BoardKey] : undefined);
+const STATE_COLOR = { online: "#10b981", offline: "#ef4444", absent: "#94a3b8", unknown: "#94a3b8" } as const;
+const SETTINGS_HASH: Partial<Record<NodeId, string>> = {
+  controller: "actuators", rfGateway: "actuators", rfSensors: "sensors", panelMeter: "actuators", upsBoard: "ups", apcupsd: "ups",
+  smsPhone: "sms", mqtt: "mqtt", gateway: "gateway", database: "database",
+};
+
 // ---- Architecture SVG ----
 
 interface DiagramProps {
   isDark: boolean;
   ports: DynamicPorts;
+  boards: Boards;
   selectedNode: NodeId | null;
   onNodeClick: (id: NodeId) => void;
 }
 
-function ArchitectureDiagram({ isDark, ports, selectedNode, onNodeClick }: DiagramProps) {
+function ArchitectureDiagram({ isDark, ports, boards, selectedNode, onNodeClick }: DiagramProps) {
   const blue = "#3b82f6";
   const blueDark = "#1e40af";
   const green = "#10b981";
@@ -233,11 +247,16 @@ function ArchitectureDiagram({ isDark, ports, selectedNode, onNodeClick }: Diagr
 
   const dim = (id: NodeId) => (selectedNode && selectedNode !== id ? 0.55 : 1);
 
-  /** Clickable box: solid (fill) or planned (dashed outline). */
-  const Box = ({ id, x, y, w, h, fill, title, lines = [], sub = "#e0e7ff", titleFill = white, planned = false }: {
+  const isAbsent = (id: NodeId) => boardOf(boards, id)?.state === "absent";
+  const lineDash = (id: NodeId) => (isAbsent(id) ? "5,4" : undefined);
+
+  /** Clickable box: solid (fill) or planned / not connected yet (dashed outline); boards get a live state dot. */
+  const Box = ({ id, x, y, w, h, fill, title, lines = [], sub = "#e0e7ff", titleFill = white, planned: isPlanned = false }: {
     id: NodeId; x: number; y: number; w: number; h: number; fill?: string; title: string;
     lines?: string[]; sub?: string; titleFill?: string; planned?: boolean;
   }) => {
+    const board = boardOf(boards, id);
+    const planned = isPlanned || isAbsent(id);
     const top = y + h / 2 - (lines.length * 14) / 2 + 4;
     return (
       <g style={{ cursor: "pointer" }} onClick={() => onNodeClick(id)} opacity={dim(id)}>
@@ -245,13 +264,17 @@ function ArchitectureDiagram({ isDark, ports, selectedNode, onNodeClick }: Diagr
           <rect x={x - 4} y={y - 4} width={w + 8} height={h + 8} rx={14}
             fill="none" stroke="#fbbf24" strokeWidth="2.5" strokeDasharray="6,3" />
         )}
+        {(board?.items.length ?? 0) > 1 && [8, 4].map((d) => (   // several boards of a kind: one box as a stack
+          <rect key={d} x={x + d} y={y + d} width={w} height={h} rx={10} fill={fill} stroke={bg} strokeWidth={1.5} />
+        ))}
         <rect x={x} y={y} width={w} height={h} rx={10}
-          fill={planned ? panelBg : fill} stroke={planned ? muted : "none"}
-          strokeWidth={planned ? 1.5 : 0} strokeDasharray={planned ? "6,4" : undefined} />
+          fill={planned ? panelBg : fill} stroke={planned ? muted : bg}
+          strokeWidth={1.5} strokeDasharray={planned ? "6,4" : undefined} />
         <text x={x + w / 2} y={top} textAnchor="middle" fill={planned ? text : titleFill} fontSize="13" fontWeight="bold">{title}</text>
         {lines.map((l, i) => (
           <text key={i} x={x + w / 2} y={top + 16 + i * 14} textAnchor="middle" fill={planned ? muted : sub} fontSize="10">{l}</text>
         ))}
+        {board && <circle cx={x + 10} cy={y + 10} r={4} fill={STATE_COLOR[board.state]} stroke={white} strokeWidth={1}><title>{board.note}</title></circle>}
       </g>
     );
   };
@@ -331,8 +354,8 @@ function ArchitectureDiagram({ isDark, ports, selectedNode, onNodeClick }: Diagr
       {/* ===== EXTERNAL (right) ===== */}
       <Box id="internet" x={740} y={226} w={140} h={48} fill={slate} title="Интернет, роутер" lines={["проверка связи"]} sub="#e2e8f0" />
       <line x1="700" y1="250" x2="738" y2="250" stroke={gray} strokeWidth="1.5" markerEnd="url(#arrowGray)" />
-      <Box id="apcupsd" x={740} y={300} w={140} h={62} title="apcupsd :3551" lines={["хост Windows", "Back-UPS ×2 по USB"]} planned />
-      <line x1="700" y1="320" x2="738" y2="326" stroke={gray} strokeWidth="1.5" strokeDasharray="5,4" markerEnd="url(#arrowGray)" />
+      <Box id="apcupsd" x={740} y={300} w={140} h={62} fill={slate} title="apcupsd :3551" lines={["ИБП по USB", boards.apcupsd.note]} sub="#e2e8f0" />
+      <line x1="700" y1="320" x2="738" y2="326" stroke={gray} strokeWidth="1.5" strokeDasharray={lineDash("apcupsd")} markerEnd="url(#arrowGray)" />
 
       {/* ===== GATEWAY ===== */}
       <Box id="gateway" x={300} y={410} w={340} h={74} fill={green} title={`DeviceGateway :${ports.gatewayPort}`}
@@ -356,18 +379,18 @@ function ArchitectureDiagram({ isDark, ports, selectedNode, onNodeClick }: Diagr
 
       {/* ===== DEVICES ===== */}
       <Box id="controller" x={20} y={660} w={200} h={70} fill={device} title="Контроллер котельной"
-        lines={["ESP32 · boiler_unit", "реле · DS18B20 · давление"]} sub={deviceSub} />
+        lines={["ESP32 · boiler_unit", `реле, датчики · ${boards.controller.note}`]} sub={deviceSub} />
       <Box id="rfGateway" x={240} y={660} w={200} h={70} fill={device} title="RF-шлюз"
-        lines={["ESP32 + CC1101", "433,92 МГц · rtl_433"]} sub={deviceSub} />
-      <Box id="upsBoard" x={460} y={660} w={200} h={70} title="Плата ИБП котельной"
-        lines={["ESP32 + MAX3232 → Smart-UPS", "в работе"]} planned />
-      <Box id="panelMeter" x={680} y={660} w={200} h={70} title="Узел учёта сети"
-        lines={["ESP32 + PZEM-004T, щиток", "в планах"]} planned />
+        lines={["ESP32 + CC1101", `433,92 МГц · ${boards.rfGateway.note}`]} sub={deviceSub} />
+      <Box id="upsBoard" x={460} y={660} w={200} h={70} fill={device} title="Плата ИБП"
+        lines={["ESP32 + MAX3232 → Smart-UPS", boards.upsBoard.note]} sub={deviceSub} />
+      <Box id="panelMeter" x={680} y={660} w={200} h={70} fill={device} title="Узел учёта сети"
+        lines={["ESP32 + PZEM-004T, щиток", boards.panelMeter.note]} sub={deviceSub} />
 
       <line x1="340" y1="592" x2="130" y2="658" stroke={gray} strokeWidth="1.5" markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
-      <line x1="420" y1="592" x2="340" y2="658" stroke={gray} strokeWidth="1.5" markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
-      <line x1="520" y1="592" x2="560" y2="658" stroke={gray} strokeWidth="1.5" strokeDasharray="5,4" markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
-      <line x1="600" y1="592" x2="780" y2="658" stroke={gray} strokeWidth="1.5" strokeDasharray="5,4" markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
+      <line x1="420" y1="592" x2="340" y2="658" stroke={gray} strokeWidth="1.5" strokeDasharray={lineDash("rfGateway")} markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
+      <line x1="520" y1="592" x2="560" y2="658" stroke={gray} strokeWidth="1.5" strokeDasharray={lineDash("upsBoard")} markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
+      <line x1="600" y1="592" x2="780" y2="658" stroke={gray} strokeWidth="1.5" strokeDasharray={lineDash("panelMeter")} markerStart="url(#arrowGray)" markerEnd="url(#arrowGray)" />
       <Label x={196} y={606} fill={muted}>MQTT по Wi‑Fi</Label>
 
       {/* radio sensors */}
@@ -395,7 +418,7 @@ function ArchitectureDiagram({ isDark, ports, selectedNode, onNodeClick }: Diagr
         );
       })}
       <rect x="677" y="756" width="26" height="8" rx="2" fill="none" stroke={muted} strokeDasharray="4,3" />
-      <text x="710" y="764" fill={text} fontSize="10">в работе / в планах</text>
+      <text x="710" y="764" fill={text} fontSize="10">ещё не подключено</text>
     </svg>
   );
 }
@@ -526,7 +549,7 @@ function WiringViewer({ nodeId, isDark, onClose }: { nodeId: NodeId; isDark: boo
 
 // ---- Node detail card ----
 
-function NodeDetailCard({ nodeId, ports, isDark, onClose }: { nodeId: NodeId; ports: DynamicPorts; isDark: boolean; onClose: () => void }) {
+function NodeDetailCard({ nodeId, ports, board, settingsLink, isDark, onClose }: { nodeId: NodeId; ports: DynamicPorts; board?: BoardInfo; settingsLink?: string; isDark: boolean; onClose: () => void }) {
   const detail = NODE_DETAILS[nodeId];
   const wiring = WIRING[nodeId];
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -543,6 +566,25 @@ function NodeDetailCard({ nodeId, ports, isDark, onClose }: { nodeId: NodeId; po
         <div>
           <p className="font-semibold text-gray-800 dark:text-gray-100 text-sm">{detail.title}</p>
           <p className="text-xs text-primary-600 dark:text-primary-400 mb-2">{detail.subtitle(ports)}</p>
+          {(board || settingsLink) && (
+            <p className="mb-2 flex flex-wrap items-center gap-x-4 text-xs text-gray-600 dark:text-gray-300">
+              {board && (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ background: STATE_COLOR[board.state] }} />{board.note}
+                </span>
+              )}
+              {settingsLink && <Link to={settingsLink} className="text-primary-600 dark:text-primary-400 underline">Открыть в настройках</Link>}
+            </p>
+          )}
+          {board && board.items.length > 0 && (
+            <ul className="mb-3 space-y-0.5 text-xs text-gray-600 dark:text-gray-300" data-board-items>
+              {board.items.map((b, i) => (
+                <li key={i} className="flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ background: STATE_COLOR[board.state === "unknown" ? "unknown" : b.online ? "online" : "offline"] }} />{b.name}
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">{detail.description}</p>
           <ul className="space-y-1">
             {detail.items.map((item, i) => (
@@ -581,6 +623,13 @@ export default function AboutPage() {
   const isAdmin = currentUser?.role === "admin";
 
   const [selectedNode, setSelectedNode] = useState<NodeId | null>(null);
+  const { states: boards } = useBoards();
+  const smsEnabled = useSmsEnabled();
+  /** Settings sections are admin only; the SMS tab exists only while SMS is on */
+  const settingsLink = (id: NodeId) => {
+    const hash = SETTINGS_HASH[id];
+    return isAdmin && hash && (hash !== "sms" || smsEnabled) ? `/settings#${hash}` : undefined;
+  };
   const [isDark, setIsDark] = useState(false);
 
   // Track dark mode from document class
@@ -629,10 +678,7 @@ export default function AboutPage() {
 
       {/* Version + Tech stack */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-4">
-          <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-3">{t("about.version")}</h3>
-          <p className="text-2xl font-bold text-primary-700 dark:text-primary-400">2.0.0</p>
-        </div>
+        <VersionCard />
 
         <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-4">
           <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-3">{t("about.tech")}</h3>
@@ -692,12 +738,13 @@ export default function AboutPage() {
           <ArchitectureDiagram
             isDark={isDark}
             ports={ports}
+            boards={boards}
             selectedNode={selectedNode}
             onNodeClick={handleNodeClick}
           />
         </div>
         {selectedNode && (
-          <NodeDetailCard key={selectedNode} nodeId={selectedNode} ports={ports} isDark={isDark} onClose={() => setSelectedNode(null)} />
+          <NodeDetailCard key={selectedNode} nodeId={selectedNode} ports={ports} board={boardOf(boards, selectedNode)} settingsLink={settingsLink(selectedNode)} isDark={isDark} onClose={() => setSelectedNode(null)} />
         )}
       </div>
     </div>

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -541,6 +543,12 @@ class ActuatorRequest(BaseModel):
     name: str
     mqtt_device_name: str
     description: str | None = None
+    role: Literal["controller", "rf_gateway", "mains_meter", "other"] | None = None   # None — keep (older clients)
+
+
+def _board(a: Actuator) -> dict:
+    return {"id": a.id, "name": a.name, "mqtt_device_name": a.mqtt_device_name, "description": a.description,
+            "role": a.role}
 
 
 @router.get("/actuators")
@@ -549,10 +557,7 @@ async def list_actuators(
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(select(Actuator).order_by(Actuator.id))
-    return [
-        {"id": a.id, "name": a.name, "mqtt_device_name": a.mqtt_device_name, "description": a.description}
-        for a in result.scalars().all()
-    ]
+    return [_board(a) for a in result.scalars().all()]
 
 
 @router.post("/actuators", status_code=201)
@@ -561,13 +566,13 @@ async def create_actuator(
     user: User = Depends(admin_only),
     db: AsyncSession = Depends(get_db),
 ):
-    actuator = Actuator(**payload.model_dump())
+    actuator = Actuator(**payload.model_dump(exclude_none=True))
     db.add(actuator)
     await db.flush()
     await db.refresh(actuator)
     db.add(EventLog(level="INFO", source="catalog", method="POST", path="/api/v1/catalog/actuators",
-                    message=f"Создан актуатор: {payload.name} ({payload.mqtt_device_name})", user_id=user.id))
-    return {"id": actuator.id, "name": actuator.name, "mqtt_device_name": actuator.mqtt_device_name, "description": actuator.description}
+                    message=f"Добавлена плата: {payload.name} ({payload.mqtt_device_name})", user_id=user.id))
+    return _board(actuator)
 
 
 @router.put("/actuators/{actuator_id}")
@@ -583,9 +588,11 @@ async def update_actuator(
     actuator.name = payload.name
     actuator.mqtt_device_name = payload.mqtt_device_name
     actuator.description = payload.description
+    if payload.role is not None:
+        actuator.role = payload.role
     db.add(EventLog(level="INFO", source="catalog", method="PUT", path=f"/api/v1/catalog/actuators/{actuator_id}",
-                    message=f"Обновлён актуатор id={actuator_id}: {payload.name}", user_id=user.id))
-    return {"id": actuator.id, "name": actuator.name, "mqtt_device_name": actuator.mqtt_device_name, "description": actuator.description}
+                    message=f"Изменена плата: {payload.name}", user_id=user.id))
+    return _board(actuator)
 
 
 @router.delete("/actuators/{actuator_id}", status_code=204)
@@ -598,4 +605,4 @@ async def delete_actuator(
     if actuator:
         await db.delete(actuator)
         db.add(EventLog(level="INFO", source="catalog", method="DELETE", path=f"/api/v1/catalog/actuators/{actuator_id}",
-                        message=f"Удалён актуатор: {actuator.name}", user_id=user.id))
+                        message=f"Удалена плата: {actuator.name}", user_id=user.id))

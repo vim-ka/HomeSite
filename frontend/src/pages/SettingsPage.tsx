@@ -13,6 +13,8 @@ import TipLabel from "@/components/TipLabel";
 import { useToast } from "@/components/Toast";
 import RfDebugPanel from "@/components/RfDebugPanel";
 import UserSmsModal from "@/components/UserSmsModal";
+import { BOARD_ROLES, type BoardRole, type DetectedBoard } from "@/hooks/useBoards";
+import BoardsTable from "@/components/BoardsTable";
 import SmsTab from "@/components/SmsTab";
 import SmsFeatureToggle from "@/components/SmsFeatureToggle";
 import { isOn, useSettingsMap } from "@/hooks/useSmsEnabled";
@@ -152,6 +154,7 @@ interface ActuatorInfo {
   name: string;
   mqtt_device_name: string;
   description: string | null;
+  role: BoardRole;
 }
 
 interface DeviceInfo {
@@ -1351,21 +1354,25 @@ function fmtBytes(bytes: number): string {
 // ---- ActuatorModal (add/edit) ----
 
 function ActuatorModal({
-  open, onClose, onSaved, editActuator,
+  open, onClose, onSaved, editActuator, detected,
 }: {
   open: boolean; onClose: () => void; onSaved: () => void;
   editActuator: ActuatorInfo | null;
+  /** A board found on the air: the new-board form starts with its MQTT name and function */
+  detected: DetectedBoard | null;
 }) {
   const { t } = useTranslation();
-  const [form, setForm] = useState({ name: "", mqtt_device_name: "", description: "" });
+  const [form, setForm] = useState({ name: "", mqtt_device_name: "", description: "", role: "other" as BoardRole });
 
   useEffect(() => {
     if (open) {
       setForm(editActuator
-        ? { name: editActuator.name, mqtt_device_name: editActuator.mqtt_device_name, description: editActuator.description ?? "" }
-        : { name: "", mqtt_device_name: "", description: "" });
+        ? { name: editActuator.name, mqtt_device_name: editActuator.mqtt_device_name, description: editActuator.description ?? "", role: editActuator.role }
+        : detected
+          ? { name: detected.role === "other" ? "" : t(`settings.boardRole.${detected.role}`), mqtt_device_name: detected.mqtt_device_name, description: "", role: detected.role }
+          : { name: "", mqtt_device_name: "", description: "", role: "other" });
     }
-  }, [open, editActuator]);
+  }, [open, editActuator, detected, t]);
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -1389,6 +1396,13 @@ function ActuatorModal({
         <div>
           <label className="block text-sm text-gray-600 mb-1">{t("settings.actuatorName")}</label>
           <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} placeholder="Контроллер котельной" />
+        </div>
+        <div>
+          <label htmlFor="board-role" className="block text-sm text-gray-600 mb-1">{t("settings.boardFunction")}</label>
+          <select id="board-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as BoardRole })} className={inputCls}>
+            {BOARD_ROLES.map((r) => <option key={r} value={r}>{t(`settings.boardRole.${r}`)}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-gray-500">{t("settings.boardFunctionHint")}</p>
         </div>
         <div>
           <label className="block text-sm text-gray-600 mb-1">{t("settings.actuatorMqttName")}</label>
@@ -1731,12 +1745,19 @@ export default function SettingsPage() {
       await api.delete(`/catalog/actuators/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["catalog-actuators"] });
+      refreshBoards();
     },
   });
 
   const [actuatorModalOpen, setActuatorModalOpen] = useState(false);
   const [editActuator, setEditActuator] = useState<ActuatorInfo | null>(null);
+  const [detectedBoard, setDetectedBoard] = useState<DetectedBoard | null>(null);
+  // the table, the header counter and the diagram all show the boards: refresh them together
+  const refreshBoards = () => {
+    queryClient.invalidateQueries({ queryKey: ["catalog-actuators"] });
+    queryClient.invalidateQueries({ queryKey: ["boards"] });
+    window.dispatchEvent(new Event("health-refresh"));
+  };
 
   // ---- System tuning ----
 
@@ -2334,52 +2355,15 @@ export default function SettingsPage() {
       {isAdmin && activeTab === "equipment" && (
         <CollapsibleSection title={t("settings.actuators")} icon={CircuitBoard} id="actuators" forceOpen={hash === "actuators"}>
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            {actuators && actuators.length > 0 ? (
-              <div className="overflow-x-auto mb-4">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 text-gray-600">
-                    <tr>
-                      <th className="px-3 py-2 text-left">{t("settings.actuatorName")}</th>
-                      <th className="px-3 py-2 text-left">{t("settings.actuatorMqttName")}</th>
-                      <th className="px-3 py-2 text-left">{t("settings.actuatorDescription")}</th>
-                      <th className="px-3 py-2 text-center">{t("settings.actions")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {actuators.map((a) => (
-                      <tr key={a.id} className="hover:bg-gray-50">
-                        <td className="px-3 py-2 font-medium">{a.name}</td>
-                        <td className="px-3 py-2 font-mono text-xs">{a.mqtt_device_name}</td>
-                        <td className="px-3 py-2 text-gray-600 text-xs">{a.description ?? "—"}</td>
-                        <td className="px-3 py-2 text-center space-x-2">
-                          <button
-                            onClick={() => { setEditActuator(a); setActuatorModalOpen(true); }}
-                            className="text-primary-600 hover:text-primary-800 text-xs"
-                          >
-                            {t("settings.editRoom")}
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (window.confirm(t("settings.deleteConfirm"))) {
-                                deleteActuatorMutation.mutate(a.id);
-                              }
-                            }}
-                            className="text-red-600 hover:text-red-800 text-xs"
-                          >
-                            {t("settings.deleteUser")}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p className="mb-4 text-sm text-gray-400">{t("settings.noActuators")}</p>
-            )}
+            <BoardsTable
+              actuators={actuators ?? []}
+              onAdd={(b) => { setEditActuator(null); setDetectedBoard(b); setActuatorModalOpen(true); }}
+              onEdit={(a) => { setEditActuator(a); setActuatorModalOpen(true); }}
+              onDelete={(a) => { if (window.confirm(t("settings.deleteConfirm"))) deleteActuatorMutation.mutate(a.id); }}
+            />
 
             <button
-              onClick={() => { setEditActuator(null); setActuatorModalOpen(true); }}
+              onClick={() => { setEditActuator(null); setDetectedBoard(null); setActuatorModalOpen(true); }}
               className="px-4 py-2 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 transition-colors"
             >
               {t("settings.addActuator")}
@@ -2389,8 +2373,9 @@ export default function SettingsPage() {
           <ActuatorModal
             open={actuatorModalOpen}
             onClose={() => setActuatorModalOpen(false)}
-            onSaved={() => queryClient.invalidateQueries({ queryKey: ["catalog-actuators"] })}
+            onSaved={refreshBoards}
             editActuator={editActuator}
+            detected={detectedBoard}
           />
         </CollapsibleSection>
       )}

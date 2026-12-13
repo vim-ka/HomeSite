@@ -63,8 +63,6 @@ class MQTTHandler:
         # Last reported uptime per device — a decrease means the device rebooted
         self._last_uptime: dict[str, float | None] = {}
         self._reboots: dict[str, list[datetime]] = {}
-        # Devices reported as lost by check_heartbeats — their return is logged
-        self._lost: set[str] = set()
         # Scan results: device_name → sensor list (set by /sensors topic)
         self._scan_results: dict[str, list[dict]] = {}
         self._scan_events: dict[str, asyncio.Event] = {}
@@ -245,9 +243,6 @@ class MQTTHandler:
                 "timestamp": datetime.now(UTC),
                 "data": hb_data,
             }
-            if device_name in self._lost:
-                self._lost.discard(device_name)
-                self._spawn(self._log_event("INFO", f"Устройство «{device_name}» снова на связи"))
             self._track_boot(device_name, hb_data.get("uptime"), hb_data.get("reset_reason"))
             return
 
@@ -311,22 +306,13 @@ class MQTTHandler:
             return False
         return True
 
-    def check_heartbeats(self, now: datetime, timeout_s: int, quiet: set[str]) -> list[dict]:
-        """Drop devices silent for longer than the timeout; events for those not in `quiet`.
-
-        `quiet` are the command devices (the boiler controller): the backend's "no link" alarm
-        covers them with a delay and the frost context, so a second line here would only repeat it.
-        """
-        events = []
+    def check_heartbeats(self, now: datetime, timeout_s: int) -> None:
+        """Drop devices silent for longer than the timeout. No events here: the backend raises an alarm for the
+        boards added in the settings (alarm_rules: no_link, board_lost), the others are not watched."""
         for name, record in list(self.heartbeats.items()):
             if now - record["timestamp"] > timedelta(seconds=timeout_s):
                 del self.heartbeats[name]
                 logger.warning("heartbeat_lost", device=name)
-                if name not in quiet:
-                    self._lost.add(name)
-                    events.append({"level": "WARNING", "source": "gateway_watchdog",
-                                   "message": f"Устройство «{name}» не на связи — нет сигнала {timeout_s} с"})
-        return events
 
     def _track_reboot(self, device_name: str, reason: object) -> None:
         now = datetime.now(UTC)

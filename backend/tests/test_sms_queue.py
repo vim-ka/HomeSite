@@ -240,7 +240,7 @@ async def test_phone_silent_threshold(db_session, monkeypatch):
 
     # no live key, no recipient → never silent
     st = await phone_status(db_session, T0, 60)
-    assert st == {"last_poll_at": None, "silent": False, "pending": 0, "failed": 0}
+    assert st == {"last_poll_at": None, "silent": False, "online": False, "pending": 0, "failed": 0}
 
     real_now = q._now
     monkeypatch.setattr(q, "_now", lambda: T0)

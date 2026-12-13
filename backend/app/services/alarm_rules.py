@@ -80,6 +80,8 @@ class Snapshot:
     #                                           internet None = the probe failed (unknown, alarms held)
     sms: dict = field(default_factory=dict)   # {"silent": bool, "failed": int} — the SMS phone queue
     ups: list[UpsView] = field(default_factory=list)   # enabled UPSes (UPS monitoring)
+    # added boards except the boiler controller (no_link is about it): (MQTT name, title, on the air)
+    boards: list[tuple[str, str, bool]] = field(default_factory=list)
 
 
 def _fmt(v: float) -> str:
@@ -108,6 +110,14 @@ def _cold(code: str, v: float | None, thresholds, active: set[str], **fmt) -> Al
     return None
 
 
+BOARD_LOST = "board_lost:"
+
+
+def _link_known(s: Snapshot) -> bool:
+    """With the gateway or the broker down nothing is known about a single board (that is an alarm of its own)."""
+    return s.services.get("gateway", True) and s.services.get("mqtt", True)
+
+
 def evaluate(s: Snapshot, active: set[str]) -> list[Alarm]:
     out: list[Alarm | None] = []
     add = out.append
@@ -125,6 +135,11 @@ def evaluate(s: Snapshot, active: set[str]) -> list[Alarm]:
             text += (f" (на улице {outdoor:.0f} °C)".replace("-", "−")
                      + ". Если контроллер не работает, котёл и насосы выключены — проверьте котельную")
         add(Alarm("no_link", "ERROR", text, 60, "link"))
+
+    if _link_known(s):
+        for device, title, online in s.boards:
+            if not online:
+                add(Alarm(f"{BOARD_LOST}{device}", "ERROR", f"Нет связи с платой «{title}»", 60))
 
     # --- controller safety flags (held by the tracker while the controller is unreachable)
     if s.online:
@@ -288,10 +303,15 @@ def unknown(s: Snapshot) -> set[str]:
             codes |= {"internet_down", "lan_down"}
         elif s.net.get("internet") is False and s.net.get("router") is False:
             codes.add("internet_down")
+    if not _link_known(s):
+        codes |= {f"{BOARD_LOST}{device}" for device, _title, _online in s.boards}
     for view in s.ups:   # a silent UPS says nothing about the mains or its battery: hold its alarms
         if not view.online:
             codes |= {f"{code}:{view.id}" for code in UPS_CODES if code != "ups_unreachable"}
     return codes
+
+
+SMS_CODES = frozenset({"sms_phone_silent", "sms_failed"})
 
 
 class AlarmTracker:
@@ -305,9 +325,11 @@ class AlarmTracker:
         self._acked: set[str] = set()   # acknowledged by a person; reset when the alarm gets worse or clears
 
     def update(self, alarms: Iterable[Alarm], now: datetime, hold_prefixes: tuple[str, ...] = (),
-               hold_codes: Iterable[str] = ()) -> tuple[list[Alarm], list[Alarm]]:
+               hold_codes: Iterable[str] = (),
+               off_codes: Iterable[str] = ()) -> tuple[list[Alarm], list[Alarm]]:
+        """`off_codes`: their feature is switched off by the user — cleared at once, no flap protection needed."""
         seen = {a.code: a for a in alarms}
-        held = set(hold_codes)
+        held, off = set(hold_codes), set(off_codes)
         raised: list[Alarm] = []
         replaced: list[Alarm] = []
         for code, a in seen.items():
@@ -335,6 +357,9 @@ class AlarmTracker:
         cleared: list[Alarm] = [self._drop(a.code) for a in replaced if a.code in self.active]
         for code, a in list(self.active.items()):
             if code in seen:
+                continue
+            if code in off:
+                cleared.append(self._drop(code))
                 continue
             if code.startswith(hold_prefixes or ("\0",)) or code in held or (a.group and a.group in pending_groups):
                 self._absent.pop(code, None)  # unknown or being replaced — not "all clear"

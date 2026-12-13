@@ -327,7 +327,7 @@ async def seed(session: AsyncSession) -> None:
 
     # Actuators must exist before sensors (Sensor.actuator_id FK).
     actuators = [
-        {"id": 1, "name": "Контроллер котельной", "mqtt_device_name": "boiler_unit", "description": "ESP32 — управление котлом, насосами, клапанами"},
+        {"id": 1, "name": "Контроллер котельной", "mqtt_device_name": "boiler_unit", "role": "controller", "description": "ESP32 — управление котлом, насосами, клапанами"},
     ]
     await merge_if_missing(session, Actuator, actuators)
     await session.flush()

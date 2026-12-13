@@ -27,6 +27,7 @@ describe("AlarmPanel actions", () => {
     s.controller.relays.lamp_critical = true;
     s.alarms = [{ level: "ERROR", code: "flag:frost_protect", text: "Угроза замерзания", acked: false }];
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AlarmPanel state={s} collapsible={false} canAct /></MemoryRouter></QueryClientProvider>);
+    expect(document.querySelector(".scheme-blink")).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Подтвердить" }));
     fireEvent.click(screen.getByRole("button", { name: "Заглушить зуммер" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/alarms/ack", { code: "flag:frost_protect" }));
@@ -39,6 +40,7 @@ describe("AlarmPanel actions", () => {
     s.alarms = [{ level: "ERROR", code: "x", text: "Авария", acked: true }];
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AlarmPanel state={s} collapsible={false} /></MemoryRouter></QueryClientProvider>);
     expect(screen.getByText(/подтверждено/)).toBeInTheDocument();
+    expect(document.querySelector(".scheme-blink")).toBeNull();     // steady lamp once acknowledged
     expect(screen.queryByRole("button", { name: "Подтвердить" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Заглушить зуммер" })).toBeNull();
   });

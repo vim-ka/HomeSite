@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router-dom";
-import { useServiceHealth, type SensorHealth, type DeviceHealth } from "@/hooks/useServiceHealth";
+import { useServiceHealth, type SensorHealth, type DeviceHealth, type ServiceHealth } from "@/hooks/useServiceHealth";
+import { useSmsEnabled } from "@/hooks/useSmsEnabled";
+import { useAuthStore } from "@/stores/authStore";
 import { cn } from "@/lib/utils";
 import { RefreshCw } from "lucide-react";
 import api from "@/api/client";
@@ -32,16 +34,31 @@ function sensorDotColor(s: SensorHealth): "green" | "red" | "yellow" {
 
 function deviceDotColor(d: DeviceHealth): "green" | "red" | "yellow" {
   if (d.unsynced_commands > 0) return "red";
-  if (d.online < d.total) return "red";
+  if (d.boards.online < d.boards.total) return "red";
   if (d.pending_commands > 0) return "yellow";
   return "green";
 }
 
+/** SMS is switched on: can the phone send? Right after switching on the answer comes with the next health poll. */
+function smsDot(h: ServiceHealth): { color: "green" | "red" | "yellow"; title: string } {
+  if (!h.backend) return { color: "red", title: "СМС: сервер не отвечает" };
+  switch (h.sms) {
+    case "ok": return { color: "green", title: "СМС: телефон на связи" };
+    case "silent": return { color: "red", title: "СМС: телефон не на связи — СМС не уходят" };
+    case "failed": return { color: "yellow", title: "СМС: есть неотправленные сообщения" };
+    case "no_phone": return { color: "yellow", title: "СМС: телефон ещё не подключён" };
+    default: return { color: "yellow", title: "СМС: состояние телефона проверяется" };
+  }
+}
+
 export default function ServiceStatus() {
   const { health, sensors, devices } = useServiceHealth();
+  const smsEnabled = useSmsEnabled();
+  const isAdmin = useAuthStore((s) => s.user?.role === "admin");
   const navigate = useNavigate();
 
   if (!health) return null;
+  const sms = smsDot(health);
 
   return (
     <div className="flex items-center gap-3 text-xs text-gray-500">
@@ -55,14 +72,24 @@ export default function ServiceStatus() {
           {label}
         </button>
       ))}
-      {devices && devices.total > 0 && (
+      {smsEnabled && (
+        <button
+          onClick={() => navigate(isAdmin ? "/settings#sms" : "/settings")}   // the tab is admin only
+          title={sms.title}
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-gray-100 transition-colors"
+        >
+          <Dot color={sms.color} />
+          SMS
+        </button>
+      )}
+      {devices && devices.boards.total > 0 && (
         <button
           onClick={() => navigate("/settings#actuators")}
           className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-gray-100 transition-colors"
         >
           <Dot color={deviceDotColor(devices)} />
           <span>
-            {devices.online}/{devices.total} Devices
+            {devices.boards.online}/{devices.boards.total} Boards
             {devices.pending_commands > 0 && (
               <span className="ml-1 text-amber-500">{devices.pending_commands} cmd</span>
             )}
