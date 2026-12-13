@@ -6,7 +6,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "n
 export default function VersionCard() {
   const { t } = useTranslation();
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-4">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-3">{t("about.version")}</h3>
       <p className="text-2xl font-bold text-primary-700 dark:text-primary-400">{__BUILD__.version}</p>
       {__BUILD__.commit && (

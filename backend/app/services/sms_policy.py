@@ -9,8 +9,8 @@ from app.services.alarm_rules import BOARD_LOST, LEVEL_RANK, Alarm
 
 BANNER_ONLY = {"alarm_check_failed", "lan_down", "sms_phone_silent", "sms_failed"}
 BANNER_ONLY_PREFIXES = ("ups_unreachable:",)
-# «Электричество»: the mains as the UPSes see it; their battery health goes by level
-POWER_PREFIXES = ("ups_on_battery:", "ups_low_battery:", "ups_voltage:")
+# «Электричество»: the mains as the UPSes and the mains meter see it; their battery health goes by level
+POWER_PREFIXES = ("ups_on_battery:", "ups_low_battery:", "ups_voltage:", "mains_voltage:")
 
 
 def is_banner_only(code: str) -> bool:

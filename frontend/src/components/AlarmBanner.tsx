@@ -17,14 +17,14 @@ export default function AlarmBanner() {
            error ? "border-red-300 bg-red-50 text-red-800" : "border-amber-300 bg-amber-50 text-amber-800"}`}>
       <AlertTriangle className={`h-5 w-5 shrink-0 ${error ? "scheme-blink" : ""}`} />
       <span className="font-semibold">{open.length} {alarmsWord(open.length)}:</span>
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-48">
         {open[0]!.text}
         {open.length > 1 && <span className="opacity-70"> · и ещё {open.length - 1}</span>}
       </span>
       <Link to="/scheme" className="underline">Подробнее</Link>
       {canActOnAlarms(role) && (
         <button type="button" disabled={ack.isPending} onClick={() => ack.mutate(open.map((a) => a.code))}
-                className="rounded bg-white/70 px-3 py-1 font-medium shadow-sm hover:bg-white disabled:opacity-50">
+                className="rounded-lg border border-current px-3 py-1 font-medium hover:opacity-70 disabled:opacity-50">
           {open.length > 1 ? `Подтвердить все (${open.length})` : "Подтвердить"}
         </button>
       )}

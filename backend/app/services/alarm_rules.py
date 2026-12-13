@@ -59,6 +59,16 @@ class UpsView:
     status: UpsStatus | None
 
 
+@dataclass
+class MeterView:
+    """One mains meter: voltage is None while the board is silent or its PZEM doesn't answer."""
+    device: str
+    name: str
+    voltage: float | None
+
+
+MAINS_VOLTAGE = "mains_voltage:"
+MAINS_VOLTAGE_HYSTERESIS = 3.0
 UPS_VOLTAGE_HYSTERESIS = 5.0
 UPS_CODES = ("ups_on_battery", "ups_low_battery", "ups_voltage", "ups_replace_battery", "ups_selftest",
              "ups_overload", "ups_unreachable")
@@ -80,6 +90,7 @@ class Snapshot:
     #                                           internet None = the probe failed (unknown, alarms held)
     sms: dict = field(default_factory=dict)   # {"silent": bool, "failed": int} — the SMS phone queue
     ups: list[UpsView] = field(default_factory=list)   # enabled UPSes (UPS monitoring)
+    mains: list[MeterView] = field(default_factory=list)   # mains meters
     # added boards except the boiler controller (no_link is about it): (MQTT name, title, on the air)
     boards: list[tuple[str, str, bool]] = field(default_factory=list)
 
@@ -242,6 +253,16 @@ def evaluate(s: Snapshot, active: set[str]) -> list[Alarm]:
     if failed > 0:
         add(Alarm("sms_failed", "WARNING", f"{failed} СМС не отправлено — смотрите журнал СМС"))
 
+    for meter in s.mains:
+        if meter.voltage is None:
+            continue
+        code = f"{MAINS_VOLTAGE}{meter.device}"
+        margin = MAINS_VOLTAGE_HYSTERESIS if code in active else 0.0
+        v_min, v_max = _num(s.settings, "mains_voltage_min", 207), _num(s.settings, "mains_voltage_max", 253)
+        what = ("Низкое" if meter.voltage < v_min + margin else "Высокое" if meter.voltage > v_max - margin else None)
+        if what:
+            add(Alarm(code, "ERROR", f"{what} напряжение в сети: {meter.voltage:.0f} В («{meter.name}»)", 60))
+
     for view in s.ups:
         out.extend(_ups_alarms(view, s.settings, active))
 
@@ -305,6 +326,7 @@ def unknown(s: Snapshot) -> set[str]:
             codes.add("internet_down")
     if not _link_known(s):
         codes |= {f"{BOARD_LOST}{device}" for device, _title, _online in s.boards}
+    codes |= {f"{MAINS_VOLTAGE}{m.device}" for m in s.mains if m.voltage is None}
     for view in s.ups:   # a silent UPS says nothing about the mains or its battery: hold its alarms
         if not view.online:
             codes |= {f"{code}:{view.id}" for code in UPS_CODES if code != "ups_unreachable"}

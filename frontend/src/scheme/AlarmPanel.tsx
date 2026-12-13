@@ -12,7 +12,7 @@ export function AlarmPanel({ state, collapsible, canAct = false }: { state: Sche
   const [open, setOpen] = useState(!collapsible || state.alarms.length > 0);
   const bad = state.alarms.length > 0;
   const fresh = state.alarms.some((a) => !a.acked);   // acknowledged alarms: steady lamp, no blinking
-  const muted = bad ? "text-red-900/70" : "text-gray-500";   // the panel stays light red in the dark theme too
+  const muted = "text-gray-500";
   const hints = manualHints(state);
   const ack = useAckAlarms();
   const qc = useQueryClient();
@@ -45,7 +45,7 @@ export function AlarmPanel({ state, collapsible, canAct = false }: { state: Sche
               <span className="flex-1">{a.text}{a.acked && <span className="text-xs"> · подтверждено</span>}</span>
               {canAct && !a.acked && (
                 <button type="button" onClick={() => ack.mutate([a.code])} disabled={ack.isPending}
-                        className="shrink-0 rounded border border-current px-2 text-xs hover:bg-white/60 disabled:opacity-50">
+                        className="shrink-0 rounded border border-current px-2 text-xs hover:opacity-70 disabled:opacity-50">
                   Подтвердить
                 </button>
               )}
@@ -53,7 +53,7 @@ export function AlarmPanel({ state, collapsible, canAct = false }: { state: Sche
           ))}
           {canAct && buzzing && (
             <button type="button" onClick={() => mute.mutate()} disabled={mute.isPending}
-                    className="mt-2 rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50">
+                    className="mt-2 rounded-lg bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50">
               Заглушить зуммер
             </button>
           )}

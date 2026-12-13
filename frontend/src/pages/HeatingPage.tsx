@@ -242,7 +242,7 @@ function PZAChart({
             label={{ value: "°C подача", angle: -90, position: "insideLeft", fontSize: 11 }}
           />
           <Tooltip
-            formatter={(v: number, name: string) => [`${v}°C`, name]}
+            formatter={(v: number, name: string) => [`${fmt(v)}°C`, name]}
             labelFormatter={(v) => `Улица: ${v}°C`}
           />
           {curves.map((_, i) => (
@@ -321,7 +321,7 @@ function PZAIndicators({
   const ihbAuto = settings.watersupply_ihb_automode === "1";
 
   return (
-    <section className="bg-white rounded-lg shadow p-4">
+    <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
         {t("heating.pzaIndicators")}
       </h3>
@@ -526,7 +526,7 @@ export default function HeatingPage() {
 
       {/* Heating Circuits Status */}
       {dashboard?.heating && dashboard.heating.length > 0 && (
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
             {t("heating.circuitsStatus")}
           </h3>
@@ -553,7 +553,7 @@ export default function HeatingPage() {
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                         pumpOn
                           ? "bg-green-100 text-green-700"
-                          : "bg-gray-200 text-gray-500"
+                          : "bg-gray-100 text-gray-500"
                       }`}
                     >
                       {pumpOn ? t("dashboard.on") : t("dashboard.off")}
@@ -612,7 +612,7 @@ export default function HeatingPage() {
       {/* Boiler + IHB side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Boiler */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.boiler")} icon={Flame}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("heating.autoRegulation")} hint={t("heating.hints.autoRegulation")}>
@@ -628,7 +628,7 @@ export default function HeatingPage() {
               <SettingRow label={t("heating.boilerTemp")} hint={t("heating.hints.boilerTemp")}>
                 {boilerAuto ? (
                   <span className="text-lg font-bold text-amber-600">
-                    {boilerAutoTarget != null ? `${boilerAutoTarget}°C` : "—"}
+                    {boilerAutoTarget != null ? `${fmt(boilerAutoTarget)}°C` : "—"}
                   </span>
                 ) : (
                   <TempSlider
@@ -660,14 +660,14 @@ export default function HeatingPage() {
             {boilerAuto && (
               <p className="mt-2 text-xs text-amber-600">
                 {t("heating.autoRegulationHint")}
-                {boilerAutoTarget != null && ` → ${boilerAutoTarget}°C`}
+                {boilerAutoTarget != null && ` → ${fmt(boilerAutoTarget)}°C`}
               </p>
             )}
           </CollapsibleSection>
         </section>
 
         {/* IHB (БКН) */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.ihb")} icon={Droplets}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("waterSupply.ihbAutoMode")} hint={t("waterSupply.hints.ihbAutoMode")}>
@@ -704,7 +704,7 @@ export default function HeatingPage() {
       {/* Radiators + Floor Heating side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Radiators */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.radiators")} icon={Heater}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("heating.pzaMode")} hint={t("heating.hints.pzaMode")}>
@@ -757,7 +757,7 @@ export default function HeatingPage() {
         </section>
 
         {/* Floor Heating */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.floorHeating")} icon={Waves}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("heating.pzaMode")} hint={t("heating.hints.pzaMode")}>
@@ -813,7 +813,7 @@ export default function HeatingPage() {
       {/* Schedule + Auto-fill side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Schedule */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.schedule")} icon={Calendar}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("heating.scheduleEnabled")} hint={t("heating.hints.scheduleEnabled")}>
@@ -895,7 +895,7 @@ export default function HeatingPage() {
         </section>
 
         {/* Auto-fill / Pressure */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.autofill")} icon={Gauge}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("heating.autofillEnabled")} hint={t("heating.hints.autofillEnabled")}>
@@ -937,7 +937,7 @@ export default function HeatingPage() {
         </section>
 
         {/* Room correction of the weather curves */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("heating.roomCorrection")} icon={Home}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("heating.outdoorTau")} hint={t("heating.hints.outdoorTau")}>

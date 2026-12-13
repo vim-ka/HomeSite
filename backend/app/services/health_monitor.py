@@ -17,10 +17,11 @@ from app.models.event import EventLog
 from app.models.pending_sensor import PendingSensor
 from app.models.sensor import MountPoint, Sensor, SensorData
 from app.services.advice_rules import AdviceHistory, evaluate_advice
-from app.services.alarm_rules import BOARD_LOST, SMS_CODES, Alarm, AlarmTracker, Snapshot, evaluate, unknown
+from app.services.alarm_rules import BOARD_LOST, MAINS_VOLTAGE, SMS_CODES, Alarm, AlarmTracker, Snapshot, evaluate, unknown
 from app.services.boards import board_links
 from app.services.gateway_client import GatewayClient
 from app.services.internet_probe import default_router, reachable, target
+from app.services.mains_monitor import MainsMonitor
 from app.services.scheme_service import CONTROLLER_DEVICE, SchemeService
 from app.services.sms_notifier import SmsNotifier
 from app.services.ups_monitor import UpsMonitor
@@ -83,6 +84,9 @@ class HealthState:
     # UPSes (UpsMonitor live state) — /api/v1/ups/state reads it
     ups: list[dict] = field(default_factory=list)
 
+    # Mains meters (MainsMonitor live state) — /api/v1/mains/state reads it
+    mains: list[dict] = field(default_factory=list)
+
     # SMS phone for the header indicator (sms_queue.phone_health); None while SMS is switched off or unknown
     sms: str | None = None
 
@@ -113,6 +117,7 @@ class HealthMonitor:
         self._now = lambda: datetime.now(UTC)  # replaceable clock (tests)
         self.sms = SmsNotifier(started_at=self._now())
         self.ups = UpsMonitor()
+        self.mains = MainsMonitor()
         self._sms_health: str | None = None
         self._net: tuple[datetime, dict] | None = None   # last probe: (when, {"internet", "router"})
         self._sms_cleanup_at: datetime | None = None
@@ -286,6 +291,7 @@ class HealthMonitor:
                 controller_targets=self._targets,
                 active_advice=self.advice.active_list(),
                 ups=self.ups.state(),
+                mains=self.mains.state(),
                 sms=self._sms_health,
                 updated_at=now,
             )
@@ -336,6 +342,11 @@ class HealthMonitor:
             hb_timeout = int(kv.get("heartbeat_timeout_seconds", "60"))
         except ValueError:
             hb_timeout = 60
+        try:
+            async with self.session_factory() as s:
+                await self.mains.poll(s, now, gateway_health, hb_timeout)
+        except Exception as e:
+            logger.exception("mains_poll_error", error=str(e))
         snap = Snapshot(
             now=now,
             services={"gateway": services.get("gateway", False), "mqtt": services.get("mqtt", False)},
@@ -343,6 +354,7 @@ class HealthMonitor:
             targets=c["targets"], settings=state["settings"],
             rooms=[(r["name"], None if r["stale"] else r["value"]) for r in state["rooms"]],
             hb=scheme.heartbeat_data, net=net, sms=sms_state, ups=self.ups.views(),
+            mains=self.mains.views(),
             boards=board_links(gateway_health or {}, [(d, n) for d, n in added], now, hb_timeout),
         )
         # while the controller is unreachable its flags are unknown, not cleared
@@ -350,6 +362,8 @@ class HealthMonitor:
         # nothing to watch any more: SMS switched off, a board removed from the settings
         off = set() if sms_on else set(SMS_CODES)
         off |= {c for c in self.alarms.active if c.startswith(BOARD_LOST)} - {f"{BOARD_LOST}{d}" for d, _ in added}
+        off |= ({c for c in self.alarms.active if c.startswith(MAINS_VOLTAGE)}
+                - {f"{MAINS_VOLTAGE}{d}" for d in self.mains.live})
         raised, cleared = self.alarms.update(evaluate(snap, set(self.alarms.active)), now, hold, unknown(snap),
                                              off_codes=off)
         for a in raised:

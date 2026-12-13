@@ -556,7 +556,15 @@
     "offline": "no link",
     "empty": "No UPS added",
     "thresholds": "Alarm thresholds",
+    "meter": {
+      "ok": "Voltage is normal", "low": "Low voltage", "high": "High voltage", "offline": "No link", "noData": "No data from the meter",
+      "okShort": "Normal", "lowShort": "Low", "highShort": "High", "offlineShort": "No link", "noDataShort": "No data",
+      "power": "Power", "current": "Current", "freq": "Frequency", "pf": "cos φ", "day": "Last 24 h", "total": "Meter",
+      "chartVoltage": "Voltage at the inlet", "chartPower": "House power"
+    },
     "th": {
+      "mains_voltage_min": "Alarm: inlet voltage below, V",
+      "mains_voltage_max": "Alarm: inlet voltage above, V",
       "ups_voltage_min": "Mains voltage below, V",
       "ups_voltage_max": "Mains voltage above, V",
       "ups_low_battery_pct": "Battery low: charge below, %",
@@ -564,7 +572,7 @@
     },
     "pageTitle": "Power supply",
     "modeBatteryShort": "On battery",
-    "pageEmpty": "No UPS yet — add them in Settings → Equipment → UPS",
+    "pageEmpty": "Nothing here yet — add a UPS or a mains meter in Settings → Equipment",
     "noData": "no data",
     "modeMains": "On mains",
     "modeBattery": "On battery",

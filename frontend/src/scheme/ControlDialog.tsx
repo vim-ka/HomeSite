@@ -150,7 +150,7 @@ export function ControlDialog({ kind, role, state, userRole, onClose, onApplied 
            className="w-full sm:w-[440px] max-h-[85vh] overflow-y-auto rounded-t-2xl sm:rounded-xl bg-white p-4 shadow-xl"
            onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 flex items-start justify-between gap-2">
-          <h3 className="text-base font-semibold text-gray-900">{form?.title ?? ROLE_LABELS[role!] ?? "Датчик"}</h3>
+          <h3 className="text-lg font-semibold text-gray-800">{form?.title ?? ROLE_LABELS[role!] ?? "Датчик"}</h3>
           <button type="button" onClick={close} aria-label="Закрыть" title="Закрыть"
                   className="-mr-1 -mt-1 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
             <X className="h-5 w-5" />
@@ -172,14 +172,14 @@ export function ControlDialog({ kind, role, state, userRole, onClose, onApplied 
               <div className="mt-3 rounded bg-red-50 p-2 text-sm text-red-700">
                 Подпитка заблокирована после аварийного таймаута. Проверьте систему на утечку.
                 <button type="button" onClick={resetAutofill} disabled={userRole !== "admin"}
-                        className="ml-2 rounded bg-red-600 px-2 py-1 text-white disabled:opacity-50">Сбросить блокировку</button>
+                        className="ml-2 rounded-lg bg-red-600 px-2 py-1 text-white disabled:opacity-50">Сбросить блокировку</button>
               </div>
             )}
             {kind === "cold" && state.controller.flags.well_dry && (
               <div className="mt-3 rounded bg-red-50 p-2 text-sm text-red-700">
                 Насос скважины остановлен: нет давления в водопроводе (сухой ход).
                 <button type="button" onClick={resetWell} disabled={userRole !== "admin" && userRole !== "operator"}
-                        className="ml-2 rounded bg-red-600 px-2 py-1 text-white disabled:opacity-50">Сбросить блокировку</button>
+                        className="ml-2 rounded-lg bg-red-600 px-2 py-1 text-white disabled:opacity-50">Сбросить блокировку</button>
               </div>
             )}
             {form.link && <Link to={form.link.to} className="mt-3 block text-sm text-primary-600">{form.link.text}</Link>}
@@ -193,7 +193,7 @@ export function ControlDialog({ kind, role, state, userRole, onClose, onApplied 
           <button type="button" onClick={close} className="rounded bg-gray-100 px-3 py-1.5 text-sm text-gray-700">Отмена</button>
           {form && (
             <button type="button" onClick={apply} disabled={!dirty.length || busy}
-                    className="rounded bg-primary-600 px-3 py-1.5 text-sm text-white disabled:opacity-50">Применить</button>
+                    className="rounded-lg bg-primary-600 px-4 py-2 text-sm text-white disabled:opacity-50">Применить</button>
           )}
         </div>
       </div>

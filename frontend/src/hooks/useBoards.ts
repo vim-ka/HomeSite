@@ -9,7 +9,7 @@ export type BoardRole = (typeof BOARD_ROLES)[number];
 /** online — all on the air; offline — at least one is silent; absent — none added; unknown — can't tell right now */
 export type BoardState = "online" | "offline" | "absent" | "unknown";
 export interface BoardInfo { state: BoardState; note: string; items: { name: string; online: boolean }[] }
-export interface DetectedBoard { mqtt_device_name: string; role: BoardRole }
+export interface DetectedBoard { mqtt_device_name: string; role: BoardRole | "ups" }
 export interface BoardsHealth {
   devices: { name: string; mqtt_device_name: string; role: BoardRole; online: boolean }[];
   detected: DetectedBoard[];
@@ -37,7 +37,7 @@ export function boardStates(health: BoardsHealth | undefined, ups: UpsLink[] | u
   };
   const upses = (source: string) => summary(ups?.filter((u) => u.source === source), "не добавлены");
   return {
-    controller: boards("controller"), rfGateway: boards("rf_gateway"), panelMeter: boards("mains_meter", "в планах"),
+    controller: boards("controller"), rfGateway: boards("rf_gateway"), panelMeter: boards("mains_meter", "не добавлен"),
     upsBoard: upses("mqtt"), apcupsd: upses("apcupsd"),
   };
 }

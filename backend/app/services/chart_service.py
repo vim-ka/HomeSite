@@ -40,6 +40,8 @@ CHART_CONFIG = {
 
 # UPS monitoring: mains voltage and battery charge per UPS (UpsReading columns)
 UPS_CHARTS = {"ChartUpsVoltage": "linev", "ChartUpsCharge": "bcharge"}
+# Mains meters: voltage and power per board (MainsReading columns)
+MAINS_CHARTS = {"ChartMainsVoltage": "v", "ChartMainsPower": "w"}
 
 
 class ChartService:
@@ -94,6 +96,10 @@ class ChartService:
         if chart_type in UPS_CHARTS:
             start, end = self._period(start, end, default_days)
             return await self.chart_repo.get_ups_history(UPS_CHARTS[chart_type], start, end)
+
+        if chart_type in MAINS_CHARTS:
+            start, end = self._period(start, end, default_days)
+            return await self.chart_repo.get_mains_history(MAINS_CHARTS[chart_type], start, end)
 
         config = CHART_CONFIG.get(chart_type)
         if config is None:

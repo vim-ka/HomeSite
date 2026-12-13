@@ -136,6 +136,9 @@ RULES: dict[str, SettingRule] = {
     # UPS monitoring thresholds (alarm_rules: ups_voltage, ups_low_battery, ups_overload)
     "ups_voltage_min": _sys("float", 150, 230),
     "ups_voltage_max": _sys("float", 230, 280),
+    # mains meter (alarm_rules: mains_voltage): ±10 % of 230 V by default
+    "mains_voltage_min": _sys("float", 150, 225),
+    "mains_voltage_max": _sys("float", 235, 280),
     "ups_low_battery_pct": _sys("int", 5, 90),
     "ups_load_max_pct": _sys("int", 50, 100),
 }

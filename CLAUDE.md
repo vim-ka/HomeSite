@@ -63,6 +63,15 @@ live in memory (a backend restart shows active alarms as new again).
 shown or logged, the settings only offer to add it (`services/boards.py`, `/health/devices` → `detected`). Its `role`
 ties it to the box of its kind on the About diagram (`hooks/useBoards.ts`: one box per kind, however many boards).
 
+**Mains meter** (an added board with the role `mains_meter`, firmware later; contract: `docs/boiler-room/07-wiring.md` § 7.7):
+its heartbeat carries `mains_v/hz/a/w/kwh/pf` → `services/mains_monitor.py` (live state every poll, `mains_reading` once a
+minute, consumption over 24 h) → `GET /api/v1/mains/state`, charts `ChartMainsVoltage` / `ChartMainsPower`, alarm
+`mains_voltage:<mqtt name>` (ERROR, limits `mains_voltage_min/max`, default 207 / 253). On the stand: `tools/ups_emulator/meter.py`.
+
+**One look** (frontend): card = `rounded-xl border border-gray-200 bg-white p-5 shadow-sm`, page title `h2 text-xl font-bold`,
+link state = `components/LinkState.tsx`, actions column = «Изменить / Удалить» `text-xs`; the dark tones of status colours are
+set once in `index.css` — don't pick shades per component.
+
 **Version** (About): major.minor of `frontend/package.json` + commit count, set at build time (`vite.config.ts`);
 «Что нового» is written by hand in `frontend/src/changelog.ts` — add a line with every feature.
 

@@ -4,7 +4,9 @@ from datetime import UTC, datetime
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.config import Actuator
 from app.models.heating import HeatingCircuit
+from app.models.mains import MainsReading
 from app.models.sensor import MountPoint, Place, Sensor, SensorDataHistory
 from app.models.ups import Ups, UpsReading
 
@@ -40,30 +42,39 @@ class ChartRepository:
         return sorted(buckets), step, sensor_data
 
     async def get_ups_history(self, field: str, start: datetime, end: datetime) -> dict:
-        """One dataset per UPS (its name) of a UpsReading column, bucketed like get_history.
+        """One dataset per UPS (its name) of a UpsReading column."""
+        return await self._device_history(
+            UpsReading.ups_id, UpsReading.ts, getattr(UpsReading, field), select(Ups.id, Ups.name), "ИБП {}", start, end)
 
-        A bucket whose readings have no value (the UPS doesn't report the field) stays None — a gap, not a zero."""
+    async def get_mains_history(self, field: str, start: datetime, end: datetime) -> dict:
+        """One dataset per mains meter (the board's name) of a MainsReading column."""
+        names = select(Actuator.mqtt_device_name, Actuator.name)
+        return await self._device_history(
+            MainsReading.device, MainsReading.ts, getattr(MainsReading, field), names, "{}", start, end)
+
+    async def _device_history(self, key, ts, value, names_stmt, fallback: str, start: datetime, end: datetime) -> dict:
+        """One dataset per device, bucketed like get_history.
+
+        A bucket whose readings have no value (the device doesn't report the field) stays None — a gap, not a zero."""
         span = max(1.0, (end - start).total_seconds())
         step = max(MIN_BUCKET_SECONDS, int(span // MAX_POINTS) + 1)
-        bucket = self._epoch_bucket(step, UpsReading.ts).label("bucket")
+        bucket = self._epoch_bucket(step, ts).label("bucket")
         rows = (await self.db.execute(
-            select(UpsReading.ups_id, bucket, func.avg(getattr(UpsReading, field)).label("value"))
-            .where(UpsReading.ts >= start, UpsReading.ts <= end)
-            .group_by(UpsReading.ups_id, bucket)
+            select(key.label("key"), bucket, func.avg(value).label("value"))
+            .where(ts >= start, ts <= end).group_by(key, bucket)
         )).all()
         buckets: set[int] = set()
-        series: dict[int, dict[int, float | None]] = defaultdict(dict)
+        series: dict[int | str, dict[int, float | None]] = defaultdict(dict)
         for row in rows:
             b = int(row.bucket)
             buckets.add(b)
-            series[row.ups_id][b] = None if row.value is None else round(float(row.value), 2)
+            series[row.key][b] = None if row.value is None else round(float(row.value), 2)
         ordered = sorted(buckets)
-        names = dict((await self.db.execute(select(Ups.id, Ups.name).where(Ups.id.in_(list(series))))).all()) \
-            if series else {}
+        names = dict((await self.db.execute(names_stmt)).all()) if series else {}
         return {
             "labels": self._labels(ordered, step),
-            "datasets": [{"label": names.get(uid, f"ИБП {uid}"), "data": [values.get(b) for b in ordered]}
-                         for uid, values in sorted(series.items())],
+            "datasets": [{"label": names.get(k, fallback.format(k)), "data": [values.get(b) for b in ordered]}
+                         for k, values in sorted(series.items())],
         }
 
     async def circuit_sensors(self) -> dict[str, tuple[int | None, int | None]]:

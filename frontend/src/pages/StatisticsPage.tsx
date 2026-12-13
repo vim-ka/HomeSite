@@ -32,7 +32,7 @@ function StatCard({
   color: string;
 }) {
   return (
-    <div className="rounded-lg border border-gray-100 bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="flex items-center gap-2 mb-1">
         <Icon className={`h-4 w-4 ${color}`} />
         <span className="text-xs text-gray-500">{label}</span>

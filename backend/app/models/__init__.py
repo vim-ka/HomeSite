@@ -4,6 +4,7 @@ from app.models.base import Base, TimestampMixin
 from app.models.config import Actuator, ConfigKV, Schedule, ScheduleDetail
 from app.models.event import EventLog
 from app.models.heating import HeatingCircuit
+from app.models.mains import MainsReading
 from app.models.pending_sensor import PendingSensor
 from app.models.sensor import (
     MountPoint,
@@ -28,6 +29,7 @@ __all__ = [
     "ConfigKV",
     "EventLog",
     "HeatingCircuit",
+    "MainsReading",
     "PendingSensor",
     "MountPoint",
     "Place",

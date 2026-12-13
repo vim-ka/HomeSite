@@ -89,6 +89,7 @@ export function SensorChart({
   note,
   allOn = false,
   gaps = false,
+  aroundRefs = false,
 }: {
   type: string;
   title: string;
@@ -104,6 +105,8 @@ export function SensorChart({
   allOn?: boolean;
   /** a missing value breaks the line (UPS fields a model doesn't report) instead of joining over it */
   gaps?: boolean;
+  /** the axis spans the guides instead of starting at 0 (voltage: both limits in sight, changes visible) */
+  aroundRefs?: boolean;
 }) {
   const { t } = useTranslation();
   const { start, end } = periodDates(period);
@@ -122,7 +125,7 @@ export function SensorChart({
 
   if (isLoading) {
     return (
-      <div className="bg-white rounded-lg shadow p-4">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
         <LoadingSpinner />
       </div>
     );
@@ -130,7 +133,7 @@ export function SensorChart({
 
   if (!data || data.labels.length === 0) {
     return (
-      <div className="bg-white rounded-lg shadow p-4">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-3">
           <Icon className="h-5 w-5 text-gray-400" />
           <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
@@ -158,10 +161,11 @@ export function SensorChart({
       }))
     : [];
 
+  const refs = refLines.map((r) => r.y);
   const Chart = area ? AreaChart : LineChart;
 
   return (
-    <div className="bg-white rounded-lg shadow p-4">
+    <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="flex items-center gap-2 mb-3">
         <Icon className="h-5 w-5 text-gray-400" />
         <h3 className="text-sm font-semibold text-gray-700">{title}</h3>
@@ -191,7 +195,7 @@ export function SensorChart({
       {hasVisible ? (
         <ResponsiveContainer width="100%" height={260}>
           <Chart data={chartData}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" strokeOpacity={0.3} />
             <XAxis
               dataKey="name"
               tick={{ fontSize: 10 }}
@@ -199,7 +203,8 @@ export function SensorChart({
             />
             <YAxis
               tick={{ fontSize: 10 }}
-              width={45}
+              width={55}
+              domain={aroundRefs ? [(lo: number) => Math.floor(Math.min(lo, ...refs) - 5), (hi: number) => Math.ceil(Math.max(hi, ...refs) + 5)] : undefined}
               tickFormatter={(v) => `${v}${unit}`}
             />
             <Tooltip

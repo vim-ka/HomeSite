@@ -680,7 +680,7 @@ export default function AboutPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <VersionCard />
 
-        <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-4">
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200 mb-3">{t("about.tech")}</h3>
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
@@ -729,7 +729,7 @@ export default function AboutPage() {
       </div>
 
       {/* Architecture diagram — at the bottom */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg shadow p-4">
+      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
         <div className="flex items-center justify-between mb-1">
           <h3 className="text-lg font-semibold text-gray-700 dark:text-gray-200">{t("about.architecture")}</h3>
           <p className="text-xs text-gray-400 dark:text-gray-500">Нажмите на блок для деталей</p>

@@ -169,7 +169,7 @@ export default function PanelMeterWiring({ isDark, className }: { isDark: boolea
         ["GND", "общий минус низковольтной части"],
       ]} notes={[
         "• Пропажу света сообщают ИБП, не этот узел: он гаснет вместе с сетью.",
-        "• Прошивка esp32-panel-meter — будущая (узел в планах).",
+        "• Прошивка esp32-panel-meter — будущая; сайт и эмулятор готовы.",
       ]} />
     </svg>
   );

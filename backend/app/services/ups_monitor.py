@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.ups import Ups, UpsReading
 from app.services.alarm_rules import UpsView
+from app.services.boards import MQTT_STALE_S
 from app.services.ups_catalog import MODELS, effective_watts
 from app.services.ups_client import UpsStatus, UpsUnavailable, fetch_nis, from_mqtt
 
@@ -23,7 +24,6 @@ logger = structlog.get_logger()
 
 POLL_EVERY_S = 60
 MISSES_UNREACHABLE = 3
-MQTT_STALE_S = 180
 
 Fetch = Callable[[str, int], Awaitable[UpsStatus]]
 

@@ -106,7 +106,7 @@ start() {
     (cd "$ROOT/frontend" && start_one frontend npm run dev -- --host 127.0.0.1)
     (cd "$ROOT/tools" && start_one emulator python3 -m house_emulator --port "$BROKER_PORT" --no-console)
     (cd "$ROOT/tools" && start_one ups python3 -m ups_emulator --nis 13551:serverny --nis 13552:es550 \
-        --mqtt ups_kotelnaya --broker-port "$BROKER_PORT" --scenarios "$UPS_SCENARIOS")
+        --mqtt ups_kotelnaya --meter panel_meter --broker-port "$BROKER_PORT" --scenarios "$UPS_SCENARIOS")
     echo "Waiting for the site..."
     for _ in $(seq 1 60); do
         curl -fs -o /dev/null http://127.0.0.1:5173/ && break
@@ -141,8 +141,8 @@ emulator_console() {
 }
 
 ups_scenario() {
-    echo "UPS: serverny (Серверный), es550 (Кабинет), ups_kotelnaya (Котельная)"
-    echo "Scenarios: normal outage low_voltage replace_battery no_linev comm_lost"
+    echo "UPS: serverny (Серверный), es550 (Кабинет), ups_kotelnaya (Котельная); mains meter: panel_meter"
+    echo "Scenarios: normal outage low_voltage replace_battery no_linev comm_lost; meter: normal low_voltage high_voltage no_pzem offline"
     read -r -p "UPS: " name
     read -r -p "Scenario: " sc
     python3 - "$UPS_SCENARIOS" "$name" "$sc" <<'PY'
@@ -171,7 +171,7 @@ menu() {
         echo "  5) Set local admin password"
         echo "  6) Emulator console (interactive)"
         echo "  7) Show a log"
-        echo "  8) UPS scenario (outage, low voltage, …)"
+        echo "  8) UPS / mains meter scenario (outage, low voltage, …)"
         echo "  0) Exit"
         read -r -p "> " choice
         case "$choice" in

@@ -179,7 +179,7 @@ export default function WaterSupplyPage() {
 
       {/* Water Supply Status */}
       {dashboard?.water_supply && dashboard.water_supply.length > 0 && (
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">
             {t("waterSupply.currentReadings")}
           </h3>
@@ -199,7 +199,7 @@ export default function WaterSupplyPage() {
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                         pumpOn
                           ? "bg-green-100 text-green-700"
-                          : "bg-gray-200 text-gray-500"
+                          : "bg-gray-100 text-gray-500"
                       }`}
                     >
                       {pumpOn ? t("dashboard.on") : t("dashboard.off")}
@@ -229,7 +229,7 @@ export default function WaterSupplyPage() {
       {/* IHB + Pumps side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* IHB (БКН) */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("waterSupply.ihb")} icon={Flame}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("waterSupply.ihbAutoMode")} hint={t("waterSupply.hints.ihbAutoMode")}>
@@ -298,7 +298,7 @@ export default function WaterSupplyPage() {
         </section>
 
         {/* Pumps */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("waterSupply.pumps")} icon={Waves}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("waterSupply.coldPump")} hint={t("waterSupply.hints.coldPump")}>
@@ -348,7 +348,7 @@ export default function WaterSupplyPage() {
       {/* TEN + Anti-legionella side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* TEN (ТЭН) */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("waterSupply.ten")} icon={Zap}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("waterSupply.tenAutoMode")} hint={t("waterSupply.hints.tenAutoMode")}>
@@ -384,7 +384,7 @@ export default function WaterSupplyPage() {
         </section>
 
         {/* Anti-legionella */}
-        <section className="bg-white rounded-lg shadow p-4">
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <CollapsibleSection title={t("waterSupply.antiLegionella")} icon={ShieldCheck}>
             <div className="divide-y divide-gray-100">
               <SettingRow label={t("waterSupply.almEnabled")} hint={t("waterSupply.hints.almEnabled")}>

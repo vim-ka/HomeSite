@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import api from "@/api/client";
+import LinkState from "@/components/LinkState";
 import { useBoards, type BoardRole, type DetectedBoard } from "@/hooks/useBoards";
 
 export interface BoardActuator { id: number; name: string; mqtt_device_name: string; description: string | null; role: BoardRole }
@@ -58,10 +59,7 @@ export default function BoardsTable<A extends BoardActuator>({ actuators, onEdit
                   <td className="px-3 py-2 text-xs text-gray-600">{r.role}</td>
                   <td className="px-3 py-2 font-mono text-xs">{r.mqtt}</td>
                   <td className="px-3 py-2 text-xs text-gray-600">{r.description}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-xs text-gray-600">
-                    <span className={`mr-1.5 inline-block h-2 w-2 rounded-full ${r.online === null ? "bg-gray-400" : r.online ? "bg-emerald-500" : "bg-red-500"}`} />
-                    {t(r.online === null ? "settings.boardUnknown" : r.online ? "settings.boardOnline" : "settings.boardOffline")}
-                  </td>
+                  <td className="px-3 py-2"><LinkState online={r.online} /></td>
                   <td className="space-x-2 whitespace-nowrap px-3 py-2 text-center text-xs">
                     {r.actuator ? (
                       <>

@@ -24,7 +24,7 @@ export function upsMode(u: Pick<UpsLive, "online" | "status">): UpsMode {
 
 const round = (v: number) => Math.round(v);
 
-function Row({ label, value }: { label: string; value: string | null }) {
+export function InfoRow({ label, value }: { label: string; value: string | null }) {
   const { t } = useTranslation();
   return (
     <div className="flex justify-between gap-3 py-1 text-sm">
@@ -54,31 +54,31 @@ export default function UpsCard({ ups, shape }: { ups: UpsLive; shape: string })
     ? t("ups.batteryReplace", { part: ups.battery ?? "?" }) : t("ups.batteryOk");
 
   return (
-    <div data-testid={`ups-card-${ups.id}`} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+    <div data-testid={`ups-card-${ups.id}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="flex gap-4">
         <UpsPicture shape={shape} state={mode === "mains" ? "mains" : mode === "offline" ? "offline" : "battery"} />
         <div className="min-w-0">
-          <h3 className="text-base font-semibold text-gray-800">{ups.name}</h3>
+          <h3 className="text-lg font-semibold text-gray-800">{ups.name}</h3>
           <p className="text-xs text-gray-500">{ups.model_title}</p>
           {ups.powers && <p className="text-xs text-gray-500">{ups.powers}</p>}
           <p className={`mt-2 text-lg font-semibold ${modeColor}`}>{modeText}</p>
         </div>
       </div>
       <div className="mt-3 divide-y divide-gray-100">
-        <Row label={t("ups.charge")} value={st && has(st.bcharge) ? `${round(st.bcharge!)}%` : null} />
-        <Row label={t("ups.timeleft")} value={st && has(st.timeleft) ? `~${round(st.timeleft!)} мин` : null} />
-        <Row label={t("ups.load")} value={load} />
-        <Row label={t("ups.linev")} value={st && has(st.linev) ? `${round(st.linev!)} В` : null} />
-        <Row label={t("ups.battv")} value={st && has(st.battv) ? `${st.battv!.toFixed(1)} В` : null} />
+        <InfoRow label={t("ups.charge")} value={st && has(st.bcharge) ? `${round(st.bcharge!)}%` : null} />
+        <InfoRow label={t("ups.timeleft")} value={st && has(st.timeleft) ? `~${round(st.timeleft!)} мин` : null} />
+        <InfoRow label={t("ups.load")} value={load} />
+        <InfoRow label={t("ups.linev")} value={st && has(st.linev) ? `${round(st.linev!)} В` : null} />
+        <InfoRow label={t("ups.battv")} value={st && has(st.battv) ? `${st.battv!.toFixed(1)} В` : null} />
       </div>
       <p className="mt-3 mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">{t("ups.health")}</p>
       <div className="divide-y divide-gray-100">
-        <Row label={t("ups.battery")} value={battery} />
-        <Row label={t("ups.selftest")} value={selftest} />
-        <Row label={t("ups.battdate")} value={st?.battdate ?? null} />
-        <Row label={t("ups.numxfers")} value={st && has(st.numxfers) ? String(st.numxfers) : null} />
-        <Row label={t("ups.cumonbatt")} value={st && has(st.cumonbatt_s) ? `${round(st.cumonbatt_s! / 60)} мин` : null} />
-        <Row label={t("ups.lastxfer")} value={st?.lastxfer ?? null} />
+        <InfoRow label={t("ups.battery")} value={battery} />
+        <InfoRow label={t("ups.selftest")} value={selftest} />
+        <InfoRow label={t("ups.battdate")} value={st?.battdate ?? null} />
+        <InfoRow label={t("ups.numxfers")} value={st && has(st.numxfers) ? String(st.numxfers) : null} />
+        <InfoRow label={t("ups.cumonbatt")} value={st && has(st.cumonbatt_s) ? `${round(st.cumonbatt_s! / 60)} мин` : null} />
+        <InfoRow label={t("ups.lastxfer")} value={st?.lastxfer ?? null} />
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ from app.api.v1.catalog import router as catalog_router
 from app.api.v1.charts import router as chart_router
 from app.api.v1.events import router as event_router
 from app.api.v1.internal import router as internal_router
+from app.api.v1.mains import router as mains_router
 from app.api.v1.scheme import router as scheme_router
 from app.api.v1.sensors import router as sensor_router
 from app.api.v1.settings import router as settings_router
@@ -34,4 +35,5 @@ api_v1_router.include_router(
 # the phone authenticates with its own SMS key, not a login
 api_v1_router.include_router(sms_router, prefix="/sms", tags=["sms"])
 api_v1_router.include_router(ups_router, prefix="/ups", tags=["ups"])
+api_v1_router.include_router(mains_router, prefix="/mains", tags=["mains"])
 api_v1_router.include_router(internal_router, prefix="/internal", tags=["internal"])

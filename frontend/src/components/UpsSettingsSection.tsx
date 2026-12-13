@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import api from "@/api/client";
+import LinkState from "@/components/LinkState";
 import Modal from "@/components/Modal";
-import { useSettingUpdate } from "@/hooks/useSettingUpdate";
-import { useSettingsMap } from "@/hooks/useSmsEnabled";
+import Thresholds from "@/components/Thresholds";
 
 export interface UpsModel { key: string; title: string; va: number | null; watts: number | null; battery: string | null; shape: string }
 export interface UpsConfig {
@@ -18,10 +18,7 @@ type Form = Omit<UpsConfig, "id" | "watts" | "host" | "device"> & { watts: strin
 const EMPTY: Form = { name: "", model: "br1200g", watts: "", powers: "", source: "apcupsd", host: "", port: 3551,
   device: "", enabled: true, boiler_room: false };
 
-const THRESHOLDS = ["ups_voltage_min", "ups_voltage_max", "ups_low_battery_pct", "ups_load_max_pct"] as const;
-const DEFAULTS: Record<(typeof THRESHOLDS)[number], string> = {
-  ups_voltage_min: "200", ups_voltage_max: "250", ups_low_battery_pct: "30", ups_load_max_pct: "90",
-};
+const THRESHOLDS = { ups_voltage_min: "200", ups_voltage_max: "250", ups_low_battery_pct: "30", ups_load_max_pct: "90" };
 
 const input = "w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:outline-none";
 
@@ -29,10 +26,17 @@ function toForm(u: UpsConfig): Form {
   return { ...u, watts: u.watts != null ? String(u.watts) : "", host: u.host ?? "", device: u.device ?? "" };
 }
 
-function UpsModal({ open, onClose, edit, models }: { open: boolean; onClose: () => void; edit: UpsConfig | null; models: UpsModel[] }) {
+function refreshUps(queryClient: QueryClient) {
+  for (const key of ["ups-list", "ups-state", "boards"]) queryClient.invalidateQueries({ queryKey: [key] });
+  window.dispatchEvent(new Event("health-refresh"));   // the boards counter in the header
+}
+
+type UpsModalProps = { onClose: () => void; edit: UpsConfig | null; models: UpsModel[]; initial?: Partial<Form> };
+
+function UpsModal({ onClose, edit, models, initial }: UpsModalProps) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<Form>(edit ? toForm(edit) : EMPTY);
+  const [form, setForm] = useState<Form>(edit ? toForm(edit) : { ...EMPTY, ...initial });
   const [check, setCheck] = useState<CheckResult | null>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -42,16 +46,11 @@ function UpsModal({ open, onClose, edit, models }: { open: boolean; onClose: () 
     host: form.source === "apcupsd" ? form.host.trim() : null, port: Number(form.port) || 3551,
     device: form.source === "mqtt" ? form.device.trim() : null, enabled: form.enabled, boiler_room: form.boiler_room,
   });
-  const done = () => {
-    queryClient.invalidateQueries({ queryKey: ["ups-list"] });
-    queryClient.invalidateQueries({ queryKey: ["ups-state"] });
-    onClose();
-  };
+  const done = () => { refreshUps(queryClient); onClose(); };
   const save = useMutation({
     mutationFn: () => (edit ? api.put(`/ups/${edit.id}`, body()) : api.post("/ups", body())),
     onSuccess: done,
   });
-  const remove = useMutation({ mutationFn: () => api.delete(`/ups/${edit!.id}`), onSuccess: done });
   const probe = useMutation({
     mutationFn: async () => (await api.post<CheckResult>("/ups/check", {
       source: form.source, host: form.source === "apcupsd" ? form.host.trim() : null, port: Number(form.port) || 3551,
@@ -62,9 +61,9 @@ function UpsModal({ open, onClose, edit, models }: { open: boolean; onClose: () 
   });
 
   return (
-    <Modal open={open} onClose={onClose}>
+    <Modal open onClose={onClose}>
       <div role="dialog" aria-label={edit ? t("ups.edit") : t("ups.add")} className="max-h-[80vh] overflow-y-auto pr-1">
-        <h3 className="mb-4 text-base font-semibold text-gray-800">{edit ? t("ups.edit") : t("ups.add")}</h3>
+        <h3 className="mb-4 text-lg font-semibold text-gray-800">{edit ? t("ups.edit") : t("ups.add")}</h3>
         <div className="space-y-3">
           <div>
             <label htmlFor="ups-name" className="block text-sm text-gray-600 mb-1">{t("ups.name")}</label>
@@ -145,10 +144,6 @@ function UpsModal({ open, onClose, edit, models }: { open: boolean; onClose: () 
         </div>
         {save.isError && <p className="mt-3 text-xs text-red-600">{t("ups.saveFailed")}</p>}
         <div className="mt-5 flex flex-wrap justify-end gap-3">
-          {edit && (
-            <button type="button" onClick={() => { if (window.confirm(t("ups.deleteConfirm", { name: edit.name }))) remove.mutate(); }}
-              className="mr-auto px-3 py-2 text-sm text-red-600 hover:text-red-800">{t("ups.delete")}</button>
-          )}
           <button type="button" onClick={() => save.mutate()} disabled={save.isPending || !form.name.trim()}
             className="px-4 py-2 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 disabled:opacity-50">
             {t("common.save")}
@@ -160,6 +155,12 @@ function UpsModal({ open, onClose, edit, models }: { open: boolean; onClose: () 
   );
 }
 
+/** «Добавить плату» → function «Плата ИБП»: the UPS form with what the board form already knows. */
+export function NewUpsBoardModal({ board, onClose }: { board: { name: string; device: string }; onClose: () => void }) {
+  const { data: models = [] } = useQuery<UpsModel[]>({ queryKey: ["ups-models"], queryFn: async () => (await api.get("/ups/models")).data });
+  return <UpsModal edit={null} models={models} onClose={onClose} initial={{ ...board, source: "mqtt", model: "sua750i" }} />;
+}
+
 /** Settings → «Оборудование» → «ИБП»: the UPS list, add / edit form with a connection check, alarm thresholds. */
 export default function UpsSettingsSection() {
   const { t } = useTranslation();
@@ -168,9 +169,9 @@ export default function UpsSettingsSection() {
   const { data: state = [] } = useQuery<{ id: number; online: boolean }[]>({
     queryKey: ["ups-state"], queryFn: async () => (await api.get("/ups/state")).data, refetchInterval: 30_000,
   });
-  const { data: settings } = useSettingsMap();
-  const { update } = useSettingUpdate(800);
   const [modal, setModal] = useState<{ edit: UpsConfig | null } | null>(null);
+  const queryClient = useQueryClient();
+  const remove = useMutation({ mutationFn: (id: number) => api.delete(`/ups/${id}`), onSuccess: () => refreshUps(queryClient) });
   const title = (key: string) => models.find((m) => m.key === key)?.title ?? key;
   const link = (id: number) => state.find((s) => s.id === id);
 
@@ -186,25 +187,25 @@ export default function UpsSettingsSection() {
                 <th className="px-3 py-2 text-left">{t("ups.powers")}</th>
                 <th className="px-3 py-2 text-left">{t("ups.source")}</th>
                 <th className="px-3 py-2 text-left">{t("ups.link")}</th>
-                <th className="px-3 py-2" />
+                <th className="px-3 py-2 text-center">{t("settings.actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {list.map((u) => {
                 const l = link(u.id);
                 return (
-                  <tr key={u.id} className={u.enabled ? "" : "opacity-50"}>
+                  <tr key={u.id} className={`hover:bg-gray-50 ${u.enabled ? "" : "opacity-50"}`}>
                     <td className="px-3 py-2 font-medium">{u.name}{u.boiler_room && <span className="ml-1 text-xs text-primary-600">· {t("ups.boilerRoomShort")}</span>}</td>
                     <td className="px-3 py-2 text-gray-600">{title(u.model)}</td>
                     <td className="px-3 py-2 text-gray-600">{u.powers || "—"}</td>
                     <td className="px-3 py-2 text-gray-600 font-mono text-xs">{u.source === "apcupsd" ? `${u.host}:${u.port}` : u.device}</td>
                     <td className="px-3 py-2">
-                      {!u.enabled || !l ? <span className="text-gray-400">—</span>
-                        : l.online ? <span className="text-green-700">{t("ups.online")}</span>
-                        : <span className="text-red-600">{t("ups.offline")}</span>}
+                      {!u.enabled || !l ? <span className="text-gray-400">—</span> : <LinkState online={l.online} />}
                     </td>
-                    <td className="px-3 py-2 text-right">
-                      <button onClick={() => setModal({ edit: u })} className="text-primary-600 hover:text-primary-800 text-xs">{t("ups.editShort")}</button>
+                    <td className="space-x-2 whitespace-nowrap px-3 py-2 text-center text-xs">
+                      <button onClick={() => setModal({ edit: u })} className="text-primary-600 hover:text-primary-800">{t("ups.editShort")}</button>
+                      <button onClick={() => { if (window.confirm(t("ups.deleteConfirm", { name: u.name }))) remove.mutate(u.id); }}
+                        className="text-red-600 hover:text-red-800">{t("ups.delete")}</button>
                     </td>
                   </tr>
                 );
@@ -218,21 +219,9 @@ export default function UpsSettingsSection() {
         {t("ups.add")}
       </button>
 
-      <div className="mt-6 border-t border-gray-100 pt-4">
-        <p className="mb-2 text-sm font-medium text-gray-700">{t("ups.thresholds")}</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {THRESHOLDS.map((key) => (
-            <div key={key}>
-              <label htmlFor={key} className="block text-xs text-gray-600 mb-1">{t(`ups.th.${key}`)}</label>
-              <input id={key} type="number" className={input} defaultValue={settings?.[key] ?? DEFAULTS[key]}
-                key={settings?.[key] ?? DEFAULTS[key]}
-                onBlur={(e) => { if (e.target.value && e.target.value !== (settings?.[key] ?? DEFAULTS[key])) update({ [key]: e.target.value }, true); }} />
-            </div>
-          ))}
-        </div>
-      </div>
+      <Thresholds defaults={THRESHOLDS} />
 
-      {modal && <UpsModal open onClose={() => setModal(null)} edit={modal.edit} models={models} />}
+      {modal && <UpsModal onClose={() => setModal(null)} edit={modal.edit} models={models} />}
     </div>
   );
 }

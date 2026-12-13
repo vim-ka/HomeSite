@@ -102,8 +102,8 @@ export default function EventsPage() {
         <p className="text-gray-500">{t("events.noEvents")}</p>
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm bg-white rounded-lg shadow">
+          <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+            <table className="w-full text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
                   <th className="px-3 py-2 text-left">{t("events.timestamp")}</th>

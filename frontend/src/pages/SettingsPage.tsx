@@ -7,7 +7,10 @@ import api, { authFetch } from "@/api/client";
 import { useAuthStore } from "@/stores/authStore";
 import { useThemeStore } from "@/stores/themeStore";
 import CollapsibleSection from "@/components/CollapsibleSection";
-import UpsSettingsSection from "@/components/UpsSettingsSection";
+import UpsSettingsSection, { NewUpsBoardModal } from "@/components/UpsSettingsSection";
+import { MAINS_LIMITS } from "@/components/MeterCard";
+import LinkState from "@/components/LinkState";
+import Thresholds from "@/components/Thresholds";
 import TimeInput from "@/components/TimeInput";
 import TipLabel from "@/components/TipLabel";
 import { useToast } from "@/components/Toast";
@@ -908,7 +911,7 @@ function AcceptPendingSensorModal({
         <button
           onClick={() => mutation.mutate()}
           disabled={mutation.isPending || !form.sensor_type_id || !form.mount_point_id}
-          className="px-4 py-2 bg-green-600 text-white text-sm rounded-lg hover:bg-green-700 disabled:opacity-50 transition-colors"
+          className="px-4 py-2 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors"
         >
           {t("settings.pendingAccept")}
         </button>
@@ -1354,12 +1357,14 @@ function fmtBytes(bytes: number): string {
 // ---- ActuatorModal (add/edit) ----
 
 function ActuatorModal({
-  open, onClose, onSaved, editActuator, detected,
+  open, onClose, onSaved, editActuator, detected, onUps,
 }: {
   open: boolean; onClose: () => void; onSaved: () => void;
   editActuator: ActuatorInfo | null;
   /** A board found on the air: the new-board form starts with its MQTT name and function */
   detected: DetectedBoard | null;
+  /** «Плата ИБП» needs a model, what it powers… — the UPS form takes over */
+  onUps: (board: { name: string; device: string }) => void;
 }) {
   const { t } = useTranslation();
   const [form, setForm] = useState({ name: "", mqtt_device_name: "", description: "", role: "other" as BoardRole });
@@ -1368,7 +1373,7 @@ function ActuatorModal({
     if (open) {
       setForm(editActuator
         ? { name: editActuator.name, mqtt_device_name: editActuator.mqtt_device_name, description: editActuator.description ?? "", role: editActuator.role }
-        : detected
+        : detected && detected.role !== "ups"
           ? { name: detected.role === "other" ? "" : t(`settings.boardRole.${detected.role}`), mqtt_device_name: detected.mqtt_device_name, description: "", role: detected.role }
           : { name: "", mqtt_device_name: "", description: "", role: "other" });
     }
@@ -1399,8 +1404,12 @@ function ActuatorModal({
         </div>
         <div>
           <label htmlFor="board-role" className="block text-sm text-gray-600 mb-1">{t("settings.boardFunction")}</label>
-          <select id="board-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as BoardRole })} className={inputCls}>
-            {BOARD_ROLES.map((r) => <option key={r} value={r}>{t(`settings.boardRole.${r}`)}</option>)}
+          <select id="board-role" value={form.role} className={inputCls} onChange={(e) => {
+            if (e.target.value === "ups") { onClose(); onUps({ name: form.name, device: form.mqtt_device_name }); }
+            else setForm({ ...form, role: e.target.value as BoardRole });
+          }}>
+            {BOARD_ROLES.flatMap((r) => (r === "other" && !editActuator ? ["ups", r] : [r]))
+              .map((r) => <option key={r} value={r}>{t(`settings.boardRole.${r}`)}</option>)}
           </select>
           <p className="mt-1 text-xs text-gray-500">{t("settings.boardFunctionHint")}</p>
         </div>
@@ -1751,6 +1760,7 @@ export default function SettingsPage() {
 
   const [actuatorModalOpen, setActuatorModalOpen] = useState(false);
   const [editActuator, setEditActuator] = useState<ActuatorInfo | null>(null);
+  const [upsBoard, setUpsBoard] = useState<{ name: string; device: string } | null>(null);
   const [detectedBoard, setDetectedBoard] = useState<DetectedBoard | null>(null);
   // the table, the header counter and the diagram all show the boards: refresh them together
   const refreshBoards = () => {
@@ -2024,7 +2034,7 @@ export default function SettingsPage() {
                       <div className="flex gap-2 ml-3 flex-shrink-0">
                         <button
                           onClick={() => { setAcceptTarget(ps); setAcceptModalOpen(true); }}
-                          className="px-3 py-1.5 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 transition-colors"
+                          className="px-3 py-1.5 bg-primary-600 text-white text-xs rounded-lg hover:bg-primary-700 transition-colors"
                         >
                           {t("settings.pendingAccept")}
                         </button>
@@ -2054,7 +2064,7 @@ export default function SettingsPage() {
 
       {/* Sensors + Sensor Types side by side */}
       {isAdmin && activeTab === "equipment" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6">
           {/* Sensors */}
           <CollapsibleSection title={`${t("settings.sensors")} (${activeSensorCount}/${totalSensorCount})`} icon={Cpu} id="sensors" forceOpen={hash === "sensors"}>
             <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -2089,7 +2099,7 @@ export default function SettingsPage() {
                           </td>
                           <td className="px-3 py-2 text-gray-600">{s.sensor_type_name}</td>
                           <td className="px-3 py-2 text-gray-600">{s.mount_point_name}</td>
-                          <td className="px-3 py-2 text-center space-x-2">
+                          <td className="whitespace-nowrap px-3 py-2 text-center space-x-2">
                             <button
                               onClick={() => { setEditSensor(s); setSensorModalOpen(true); }}
                               className="text-primary-600 hover:text-primary-800 text-xs"
@@ -2173,7 +2183,7 @@ export default function SettingsPage() {
                               .filter(Boolean)
                               .join(", ") || "—"}
                           </td>
-                          <td className="px-3 py-2 text-center space-x-2">
+                          <td className="whitespace-nowrap px-3 py-2 text-center space-x-2">
                             <button
                               onClick={() => { setEditSt(st); setStModalOpen(true); }}
                               className="text-primary-600 hover:text-primary-800 text-xs"
@@ -2222,7 +2232,7 @@ export default function SettingsPage() {
       )}
 
       {isAdmin && activeTab === "equipment" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6">
           {/* Rooms */}
           <CollapsibleSection title={t("settings.rooms")} icon={MapPin} id="rooms" forceOpen={hash === "rooms"}>
             <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -2239,7 +2249,7 @@ export default function SettingsPage() {
                       {places.map((p) => (
                         <tr key={p.id} className="hover:bg-gray-50">
                           <td className="px-3 py-2 font-medium">{p.name}</td>
-                          <td className="px-3 py-2 text-center space-x-2">
+                          <td className="whitespace-nowrap px-3 py-2 text-center space-x-2">
                             <button
                               onClick={() => { setEditPlace(p); setPlaceModalOpen(true); }}
                               className="text-primary-600 hover:text-primary-800 text-xs"
@@ -2306,7 +2316,7 @@ export default function SettingsPage() {
                           <td className="px-3 py-2 font-medium">{c.circuit_name}</td>
                           <td className="px-3 py-2 text-gray-600">{c.supply_mount_point_name ?? "—"}</td>
                           <td className="px-3 py-2 text-gray-600">{c.return_mount_point_name ?? "—"}</td>
-                          <td className="px-3 py-2 text-center space-x-2">
+                          <td className="whitespace-nowrap px-3 py-2 text-center space-x-2">
                             <button
                               onClick={() => { setEditCircuit(c); setCircuitModalOpen(true); }}
                               className="text-primary-600 hover:text-primary-800 text-xs"
@@ -2357,7 +2367,10 @@ export default function SettingsPage() {
           <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <BoardsTable
               actuators={actuators ?? []}
-              onAdd={(b) => { setEditActuator(null); setDetectedBoard(b); setActuatorModalOpen(true); }}
+              onAdd={(b) => {
+                if (b.role === "ups") { setUpsBoard({ name: "", device: b.mqtt_device_name }); return; }
+                setEditActuator(null); setDetectedBoard(b); setActuatorModalOpen(true);
+              }}
               onEdit={(a) => { setEditActuator(a); setActuatorModalOpen(true); }}
               onDelete={(a) => { if (window.confirm(t("settings.deleteConfirm"))) deleteActuatorMutation.mutate(a.id); }}
             />
@@ -2368,6 +2381,7 @@ export default function SettingsPage() {
             >
               {t("settings.addActuator")}
             </button>
+            {actuators?.some((a) => a.role === "mains_meter") && <Thresholds defaults={MAINS_LIMITS} />}
           </div>
 
           <ActuatorModal
@@ -2376,7 +2390,9 @@ export default function SettingsPage() {
             onSaved={refreshBoards}
             editActuator={editActuator}
             detected={detectedBoard}
+            onUps={setUpsBoard}
           />
+          {upsBoard && <NewUpsBoardModal board={upsBoard} onClose={() => setUpsBoard(null)} />}
         </CollapsibleSection>
       )}
 
@@ -2407,7 +2423,7 @@ export default function SettingsPage() {
                         <td className="px-3 py-2 text-gray-600">{mp.temperature_sensor_name ?? "—"}</td>
                         <td className="px-3 py-2 text-gray-600">{mp.pressure_sensor_name ?? "—"}</td>
                         <td className="px-3 py-2 text-gray-600">{mp.humidity_sensor_name ?? "—"}</td>
-                        <td className="px-3 py-2 text-center space-x-2">
+                        <td className="whitespace-nowrap px-3 py-2 text-center space-x-2">
                           <button
                             onClick={() => { setEditMountPoint(mp); setMpModalOpen(true); }}
                             className="text-primary-600 hover:text-primary-800 text-xs"
@@ -2463,7 +2479,7 @@ export default function SettingsPage() {
 
       {/* ======== TAB: SYSTEM ======== */}
       {isAdmin && activeTab === "system" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 2xl:grid-cols-2 gap-6">
           {/* Users */}
           <CollapsibleSection title={t("settings.users")} icon={Users} id="users" forceOpen={hash === "users"}>
             <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
@@ -2499,7 +2515,7 @@ export default function SettingsPage() {
                               {u.role}
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-center space-x-2">
+                          <td className="whitespace-nowrap px-3 py-2 text-center space-x-2">
                             {smsEnabled && (
                               <button
                                 onClick={() => setSmsUser(u)}
@@ -2704,16 +2720,7 @@ export default function SettingsPage() {
                       <p className="text-xs text-gray-500 mt-0.5">{device.description}</p>
                     )}
                   </div>
-                  <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${
-                      device.online
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-red-50 text-red-700"
-                    }`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${device.online ? "bg-emerald-500" : "bg-red-500"}`} />
-                    {device.online ? t("settings.deviceOnline") : t("settings.deviceOffline")}
-                  </span>
+                  <LinkState online={device.online} />
                 </div>
 
                 {/* Status info from heartbeat */}
@@ -2974,7 +2981,7 @@ export default function SettingsPage() {
                                   <button
                                     onClick={() => doAssign(addr, assignNames[addr] ?? "")}
                                     disabled={!(assignNames[addr] ?? "").trim()}
-                                    className="text-xs px-2 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50"
+                                    className="text-xs px-2 py-1 bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50"
                                   >
                                     {t("settings.deviceScanAssign")}
                                   </button>
@@ -3169,7 +3176,7 @@ export default function SettingsPage() {
               )}
 
               {/* Schedule */}
-              <div className="border-t pt-4">
+              <div className="border-t border-gray-200 pt-4">
                 <h5 className="text-sm font-medium text-gray-700 mb-3">
                   {t("settings.backupSchedule")}
                 </h5>

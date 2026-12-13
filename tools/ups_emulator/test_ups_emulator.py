@@ -78,3 +78,16 @@ async def test_nis_server_answers_fetch_nis(tmp_path):
     async with server:
         st = await fetch_nis("127.0.0.1", port, timeout=2.0)
     assert st.linev == 228.0
+
+
+def test_mains_meter_heartbeat(tmp_path):
+    from ups_emulator.meter import Meter
+
+    def beat(scenario, at=T0 + timedelta(days=30)):
+        return Meter("panel_meter", fleet(tmp_path, {"panel_meter": scenario}), T0).heartbeat(at)
+    ok = beat("normal")
+    assert set(ok) == {"mains_v", "mains_hz", "mains_a", "mains_w", "mains_kwh", "mains_pf", "uptime"}
+    assert 207 < ok["mains_v"] < 253 and beat("low_voltage")["mains_v"] < 207 and beat("high_voltage")["mains_v"] > 253
+    used = beat("normal", T0 + timedelta(days=31))["mains_kwh"] - ok["mains_kwh"]
+    assert abs(used - 21.6) < 0.01                       # 900 W on average over a day
+    assert beat("no_pzem") == {"uptime": 30 * 86400} and beat("offline") is None

@@ -19,12 +19,12 @@ class Fleet:
         self.path = Path(path)
         self._outage_since: dict[str, datetime] = {}
 
-    def scenario(self, name: str) -> str:
+    def scenario(self, name: str, allowed: tuple[str, ...] = SCENARIOS) -> str:
         try:
             value = json.loads(self.path.read_text()).get(name, "normal")
         except (OSError, ValueError, AttributeError):
             return "normal"
-        return value if value in SCENARIOS else "normal"
+        return value if value in allowed else "normal"
 
     def state(self, name: str, now: datetime) -> dict:
         sc = self.scenario(name)
