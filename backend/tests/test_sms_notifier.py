@@ -395,3 +395,16 @@ async def test_power_error_reaches_a_critical_only_recipient_once(db_session):
     await n.apply(db_session, [], T0 + timedelta(minutes=6), CFG)
     back = await pending(db_session)
     assert len(back) == 1 and back[0].text.startswith("Электричество вернулось")
+
+
+@pytest.mark.asyncio
+async def test_test_sms_survives_the_monitor_polls(db_session):
+    """The admin's test SMS waits for the phone (it asks once a minute); the notifier runs every 30 s meanwhile."""
+    u = await add_user(db_session, "a", "+79990000001", "critical")
+    db_session.add(SmsItem(problem="test", code="test", level="INFO", raised=True, kind="test", user_id=u.id,
+                           phone="+79990000009", text="Тест", is_test=False, state="pending",
+                           created_at=T0, ready_at=T0))
+    await db_session.commit()
+    await notifier().apply(db_session, [], T0, CFG)
+    got = await pending(db_session)
+    assert [(i.kind, i.phone) for i in got] == [("test", "+79990000009")]   # neither dropped nor re-addressed

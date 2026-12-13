@@ -73,8 +73,9 @@ class SmsNotifier:
         recipients = {uid: cats for uid, u in users.items() if (cats := _alarm_categories(u)) is not None}
         subs = {(s.problem, s.user_id): s for s in (await session.execute(select(SmsSubscription))).scalars()}
         waiting: dict[tuple[str, int | None], list[SmsItem]] = {}
+        # the admin's test SMS is nobody's alarm: it just waits for the phone
         for it in (await session.execute(select(SmsItem).where(
-                SmsItem.state == "pending", SmsItem.is_test.is_(False)))).scalars():
+                SmsItem.state == "pending", SmsItem.is_test.is_(False), SmsItem.kind != "test"))).scalars():
             waiting.setdefault((it.problem, it.user_id), []).append(it)
 
         pairs = {(p, uid) for p in problems for uid in recipients}

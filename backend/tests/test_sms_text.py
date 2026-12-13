@@ -85,3 +85,18 @@ def test_power_restored_text():
     assert outage_start("pressure_low", raised_at, internet_down_s=300) == raised_at
     # no name in the text it was raised with → plain wording
     assert summary_text("ups_on_battery:1", None, "x", 1, start, NOW) == "Электричество вернулось, не было 12 мин"
+
+
+def test_merge_names_the_main_trouble_first():
+    """What does not fit is hidden behind «…и ещё N»: the controller and the mains must not be."""
+    link = "Нет связи с контроллером котельной (на улице −10 °C). " + "x" * 90
+    text, _ = merge([P("board_lost:rf-gateway", "Нет связи с платой «RF-шлюз»"), P("link", link)])
+    assert text.startswith("Нет связи с контроллером котельной") and len(text) <= 134
+    text, _ = merge([P("ups_low_battery:1", "Снято: " + "y" * 60, raised=False), P("ups_voltage:2", "z" * 60, "WARNING", False),
+                     P("ups_on_battery:1", "Электричество вернулось («Серверный»), не было 10 мин", raised=False)])
+    assert text.startswith("Электричество вернулось")
+
+
+def test_summary_flaps_plural():
+    assert "3 раза туда-обратно" in summary_text("pressure_low", None, "low", 3, NOW, NOW)
+    assert "12 раз туда-обратно" in summary_text("pressure_low", None, "low", 12, NOW, NOW)

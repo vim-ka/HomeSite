@@ -24,6 +24,8 @@ def normalize_phone(raw: str) -> str:
 SMS_LIMIT = 134
 _SEP = "; "
 _LEVEL_ORDER = {"ERROR": 0, "WARNING": 1}
+# within a level these go first: what doesn't fit is hidden behind «…и ещё N»
+_MAIN_PROBLEMS = ("link", "ups_on_battery:")
 
 
 @dataclass
@@ -70,7 +72,8 @@ def summary_text(code: str, a: Alarm | None, last_text: str, changes: int,
     else:
         text = a.text
     if changes > 1:
-        text += f" (за {minutes} мин {changes} раз туда-обратно)"
+        times = "раза" if changes % 10 in (2, 3, 4) and changes % 100 not in (12, 13, 14) else "раз"
+        text += f" (за {minutes} мин {changes} {times} туда-обратно)"
     return text
 
 
@@ -82,7 +85,8 @@ def merge(parts: list[Part], limit: int = SMS_LIMIT) -> tuple[str, list[Part]]:
     """One SMS text from the parts; returns (text, all deduplicated parts in sorted order).
 
     Parts that do not fit are summarised as «…и ещё N, подробнее на сайте» and still count as reported."""
-    ordered = sorted(parts, key=lambda p: (_LEVEL_ORDER.get(p.level, 2), 0 if p.raised else 1))
+    ordered = sorted(parts, key=lambda p: (_LEVEL_ORDER.get(p.level, 2), 0 if p.raised else 1,
+                                          0 if p.problem.startswith(_MAIN_PROBLEMS) else 1))
     # one raise and one clear per problem: a short ERROR's first SMS and its «Снято» may be formed together
     seen: set[tuple[str, bool]] = set()
     uniq: list[Part] = []

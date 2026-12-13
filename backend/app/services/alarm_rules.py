@@ -211,12 +211,13 @@ def evaluate(s: Snapshot, active: set[str]) -> list[Alarm]:
 
     # --- circuits that don't warm up although the boiler is hot (pump or 3-way valve failure)
     boiler = _val(s, "boiler_supply")
-    for circuit, relay, title in (("rad", "rad_pump", "Радиаторы"), ("floor", "floor_pump", "Тёплый пол")):
+    for circuit, relay, title in (("rad", "rad_pump", "Радиаторы не прогреваются"),
+                                  ("floor", "floor_pump", "Тёплый пол не прогревается")):
         supply, target = _val(s, f"{circuit}_supply"), s.targets.get(circuit)
         if (s.online and s.relays.get(relay) and supply is not None and target is not None and boiler is not None
                 and supply < target - 8 and boiler > supply + 15):
             add(Alarm(f"no_heat:{circuit}", "ERROR",
-                      f"{title} не прогреваются: подача {_fmt(supply)} °C при цели {target:.0f} °C, котёл {_fmt(boiler)} °C. "
+                      f"{title}: подача {_fmt(supply)} °C при цели {target:.0f} °C, котёл {_fmt(boiler)} °C. "
                       "Проверьте насос и трёхходовой клапан", 20 * 60))
 
     # --- DHW tank
