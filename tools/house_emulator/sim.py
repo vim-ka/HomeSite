@@ -21,6 +21,7 @@ CLIMATE = [
 ]
 
 MAX_STEP = 2.0            # s, physics integration step
+CATCH_UP_S = 600.0        # s, most physics simulated after a stall (then the clock jumps)
 DEFAULT_READ_INTERVAL = 10.0
 
 
@@ -57,6 +58,16 @@ class Simulation:
             if self._since_read >= self.read_interval:
                 self._since_read = 0.0
                 self._control_cycle()
+
+    def follow_clock(self, elapsed_s: float, speed: float, wall_now: datetime) -> None:
+        """Advance by the real time that passed (× speed), not by a nominal tick.
+
+        A loaded machine or a sleeping laptop stretches the loop; counting fixed ticks left the house clock hours
+        behind the wall clock (the recirculation schedule then thought it was night). At most CATCH_UP_S of physics
+        is simulated after a long stall; at speed 1 the clock then jumps to the wall clock."""
+        self.advance(min(elapsed_s * speed, CATCH_UP_S))
+        if speed == 1 and wall_now > self.now:
+            self.now = wall_now
 
     def _control_cycle(self) -> None:
         if self.local_outdoor and "clm_street_th" not in self.failed:

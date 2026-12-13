@@ -77,10 +77,14 @@ class Emulator:
     # ------------------------------------------------------------------ periodic tasks
     async def physics_loop(self) -> None:
         tick = 1.0
+        loop = asyncio.get_running_loop()
+        last = loop.time()
         while self.running:
             await asyncio.sleep(tick)
-            self.sim.advance(tick * self.speed)
-            self.rf_uptime += tick * self.speed
+            now = loop.time()
+            elapsed, last = now - last, now
+            self.sim.follow_clock(elapsed, self.speed, datetime.now().astimezone())
+            self.rf_uptime += elapsed * self.speed
             for line in self.sim.controller.log:
                 self.say(f"[{self.node}] {line}")
             self.sim.controller.log.clear()

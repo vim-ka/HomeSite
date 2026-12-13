@@ -186,3 +186,21 @@ def test_outdoor_temp_forward_does_not_trigger_an_extra_cycle(monkeypatch):
     assert topics == []
     assert emu.sim.controller.outdoor == -5.5
     assert emu.sim.controller.indoor == 20.4
+
+
+def test_clock_follows_real_time_after_a_stall():
+    """A slow loop or a sleeping laptop must not leave the house clock hours behind (recirc schedule, night setback)."""
+    from datetime import timedelta
+
+    sim = make()
+    wall = sim.now + timedelta(hours=8)              # the process was frozen for 8 h
+    sim.follow_clock(elapsed_s=8 * 3600, speed=1, wall_now=wall)
+    assert abs((sim.now - wall).total_seconds()) < 1
+    # a normal 1 s tick advances by the real elapsed time, not by a fixed second
+    before = sim.now
+    sim.follow_clock(elapsed_s=2.5, speed=1, wall_now=before + timedelta(seconds=2.5))
+    assert abs((sim.now - before).total_seconds() - 2.5) < 0.01
+    # with a speed-up the simulated time runs ahead of the wall clock on purpose
+    before = sim.now
+    sim.follow_clock(elapsed_s=1.0, speed=60, wall_now=before + timedelta(seconds=1))
+    assert abs((sim.now - before).total_seconds() - 60) < 0.01
