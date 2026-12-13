@@ -14,7 +14,7 @@ from app.models.sms import SmsItem, SmsMessage, SmsSubscription
 from app.models.user import User
 from app.services.alarm_rules import LEVEL_RANK, Alarm
 from app.services.sms_queue import SMS_LOCK
-from app.services.sms_policy import Cfg, Sub, category, current_problems, decide, effective_level
+from app.services.sms_policy import Cfg, Sub, category, covers, current_problems, decide, effective_level
 from app.services.sms_text import outage_start, raised_text, summary_text
 
 STARTUP_GRACE_S = 900      # after a restart the tracker is empty until the raise delays pass: no lowering yet
@@ -89,7 +89,7 @@ class SmsNotifier:
             cats = recipients.get(uid)
             row = subs.get((problem, uid))
             told = _told_category(row) if row is not None else None
-            if told is not None and (cats is None or told not in cats):
+            if told is not None and (cats is None or not covers(told, row.seen or row.sent, cats)):
                 # the user stopped getting this kind of SMS (number, activity or category changed): forget the
                 # episode, so the next raise is a fresh first SMS and no «Снято» comes for it later
                 row.sent, row.seen, row.changes, row.episode_start = None, None, 0, None
@@ -142,7 +142,7 @@ class SmsNotifier:
             a = problems.get(problem)
             row = subs.get((problem, uid))
             for it in its:
-                if cats is None or _item_category(it) not in cats:
+                if cats is None or not covers(_item_category(it), it.level, cats):
                     it.state = "not_needed"
                     continue
                 it.phone = users[uid].phone

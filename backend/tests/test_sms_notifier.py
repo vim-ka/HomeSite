@@ -379,3 +379,19 @@ async def test_error_lowered_to_warning_at_night_goes_at_once(db_session):
     p = await pending(db_session)
     assert len(p) == 1 and (p[0].kind, p[0].raised, p[0].level) == ("summary", True, "WARNING")
     assert p[0].ready_at.replace(tzinfo=UTC) == t + timedelta(seconds=600)
+
+
+@pytest.mark.asyncio
+async def test_power_error_reaches_a_critical_only_recipient_once(db_session):
+    """«Аварии» without «Электричество»: the item must live over the next polls (it was cancelled on the second one)."""
+    await add_user(db_session, "a", "+79990000001", "critical")
+    n = notifier()
+    outage = Alarm("ups_on_battery:1", "ERROR", "Нет электричества: «Котельная» работает от батареи", 30)
+    for s in range(0, 50, 10):
+        await n.apply(db_session, [outage], T0 + timedelta(seconds=s), CFG)
+    assert [i.state for i in await items(db_session)] == ["pending"]
+    await form_all(db_session)
+    await n.apply(db_session, [], T0 + timedelta(minutes=5), CFG)
+    await n.apply(db_session, [], T0 + timedelta(minutes=6), CFG)
+    back = await pending(db_session)
+    assert len(back) == 1 and back[0].text.startswith("Электричество вернулось")

@@ -46,6 +46,11 @@ def current_problems(active: Iterable[Alarm]) -> dict[str, Alarm]:
     return out
 
 
+def covers(cat: str, level: str | None, categories: set[str]) -> bool:
+    """Do the recipient's categories include this? «Аварии» still hear «нет света» without «Электричество»."""
+    return cat in categories or (cat == "power" and level == "ERROR" and "critical" in categories)
+
+
 def effective_level(a: Alarm | None, categories: set[str], told: str | None = None) -> str | None:
     """The alarm's level as this recipient sees it; None if their categories don't cover it.
 
@@ -54,9 +59,7 @@ def effective_level(a: Alarm | None, categories: set[str], told: str | None = No
     if a is None:
         return None
     cat = category(a)
-    if cat in categories:
-        return a.level
-    if cat == "power" and a.level == "ERROR" and "critical" in categories:   # «Аварии» still hear «нет света»
+    if covers(cat, a.level, categories):
         return a.level
     if cat == "critical" and "warning" in categories and told == "WARNING":
         return "WARNING"
