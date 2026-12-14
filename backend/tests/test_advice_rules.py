@@ -129,3 +129,34 @@ def test_not_enough_history_holds_the_advice():
     h.add(snap(T0, {**NORMAL, "heating_pressure": 1.2}, RUNNING))
     _, held = evaluate_advice(h, T0, set())
     assert "expansion_vessel" in held
+
+
+# ---------------------------------------------------------------- a cycling burner
+def cycling(hours: float, values: dict, burn_min: int = 5, rest_min: int = 7):
+    """A burner that never runs 10 minutes in a row — its everyday life in mild weather."""
+    h, tracker, t = AdviceHistory(), AlarmTracker(), T0
+    codes: set[str] = set()
+    while t < T0 + timedelta(hours=hours):
+        h, tracker, _, t = run(burn_min, values, h=h, tracker=tracker, start=t)
+        # the burner is off: the difference is not its own, must not count
+        idle = {**values, "boiler_return": values["boiler_supply"]}
+        h, tracker, codes, t = run(rest_min, idle, {**RUNNING, "boiler": False}, h=h, tracker=tracker, start=t)
+    return tracker, codes
+
+
+def test_a_cycling_burner_is_judged_while_it_burns():
+    tracker, codes = cycling(3, {**NORMAL, "boiler_supply": 58.0, "boiler_return": 52.4})
+    assert codes == {"delta_low:boiler"}
+    assert "разница подачи и обратки 5.6° в среднем за 30 мин" in tracker.active["delta_low:boiler"].text
+
+
+def test_a_cycling_burner_inside_its_norm():
+    assert cycling(3, NORMAL)[1] == set()
+
+
+def test_a_held_advice_says_why_it_stays_on_the_edge_of_the_norm():
+    floor = {**NORMAL, "floor_supply": 30.0, "floor_return": 28.5}
+    h, tracker, _, t = run(100, floor)
+    _, tracker, codes, _ = run(60, {**NORMAL, "floor_return": 28.5}, h=h, tracker=tracker, start=t)   # 3.5°
+    assert "delta_low:floor" in codes
+    assert "3.5° в среднем за 30 мин (норма от 3°, совет уйдёт выше 4°)" in tracker.active["delta_low:floor"].text

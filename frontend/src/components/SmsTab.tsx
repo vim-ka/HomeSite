@@ -189,6 +189,7 @@ export default function SmsTab() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-gray-600">
               <tr>
+                <th className="px-3 py-2 text-left" title={t("sms.colNumberHint")}>№</th>
                 <th className="px-3 py-2 text-left">{t("sms.colTime")}</th>
                 <th className="px-3 py-2 text-left">{t("sms.colCode")}</th>
                 <th className="px-3 py-2 text-left">{t("sms.colText")}</th>
@@ -200,10 +201,14 @@ export default function SmsTab() {
             <tbody className="divide-y divide-gray-100">
               {log?.items.map((it) => (
                 <tr key={it.id} className="align-top hover:bg-gray-50">
+                  <td className="px-3 py-2 whitespace-nowrap text-gray-600">{it.message ? `#${it.message.id}` : "—"}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-xs text-gray-500">{fmt(it.created_at)}</td>
                   <td className="px-3 py-2 font-mono text-xs">{it.code}</td>
                   <td className="px-3 py-2 text-gray-600">{it.text}</td>
-                  <td className="px-3 py-2 whitespace-nowrap text-gray-600">{it.user?.username ?? it.phone ?? "—"}</td>
+                  <td className="px-3 py-2 whitespace-nowrap text-gray-600">
+                    {it.user?.username ?? it.phone ?? "—"}
+                    {it.user && it.phone && <div className="text-xs text-gray-400">{it.phone}</div>}
+                  </td>
                   <td className="px-3 py-2 text-gray-600">
                     {it.status}
                     {it.message && it.message.items > 1 && (
@@ -221,7 +226,7 @@ export default function SmsTab() {
                 </tr>
               ))}
               {log && log.items.length === 0 && (
-                <tr><td colSpan={6} className="py-3 text-gray-400">{t("sms.empty")}</td></tr>
+                <tr><td colSpan={7} className="py-3 text-gray-400">{t("sms.empty")}</td></tr>
               )}
             </tbody>
           </table>

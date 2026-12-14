@@ -12,6 +12,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
 from app.services.ups_client import fetch_nis, from_mqtt, parse_nis  # noqa: E402
 
+from ups_emulator.__main__ import handle_command  # noqa: E402
 from ups_emulator.mqtt_board import Board  # noqa: E402
 from ups_emulator.nis import nis_text, serve_nis  # noqa: E402
 from ups_emulator.scenarios import Fleet  # noqa: E402
@@ -91,3 +92,13 @@ def test_mains_meter_heartbeat(tmp_path):
     used = beat("normal", T0 + timedelta(days=31))["mains_kwh"] - ok["mains_kwh"]
     assert abs(used - 21.6) < 0.01                       # 900 W on average over a day
     assert beat("no_pzem") == {"uptime": 30 * 86400} and beat("offline") is None
+
+
+def test_restart_command_reboots_the_board_and_is_acknowledged(tmp_path):
+    b = Board("ups_kotelnaya", fleet(tmp_path, {}), booted=T0)
+    now = T0 + timedelta(hours=1)
+    assert b.report(now)["uptime"] == 3600
+    answer = handle_command([b], "p/ups_kotelnaya/cmd", b'{"restart": "1", "x": "1"}', "p/", now)
+    assert answer == ("p/ups_kotelnaya/ack", {"restart": "ok", "x": "unknown_key"})
+    assert b.report(now)["uptime"] == 0
+    assert handle_command([b], "p/other/cmd", b'{"restart": "1"}', "p/", now) is None

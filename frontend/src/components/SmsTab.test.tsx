@@ -47,6 +47,8 @@ describe("SmsTab", () => {
     expect(await screen.findByText("Давление низкое")).toBeInTheDocument();
     expect(screen.getByText("Котёл")).toBeInTheDocument();
     expect(screen.getByText(/Телефон молчит/)).toBeInTheDocument();
+    expect(screen.getByText("#77")).toBeInTheDocument();
+    expect(screen.getAllByText("+79161234567")).toHaveLength(2);
   });
 
   it("retries a failed message by its message id", async () => {

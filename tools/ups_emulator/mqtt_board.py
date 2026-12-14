@@ -15,6 +15,10 @@ class Board:
         self._mode: tuple[bool, bool] | None = None
         self._onbatt_since: int | None = None
 
+    def restart(self, now: datetime) -> None:
+        """`restart` from the site: the board boots anew, the UPS itself carries on."""
+        self.booted, self._mode, self._onbatt_since = now, None, None
+
     def _uptime(self, now: datetime) -> int:
         return int((now - self.booted).total_seconds())
 

@@ -2,7 +2,8 @@
 
 Every HealthMonitor poll adds a sample (scheme state: readings, relays, night-schedule flags). A rule averages
 the last 30 min of its circuit, using only steady samples: the circuit pump has run ≥ 10 min and its night
-setback hasn't switched for 15 min (after a start or a mode change the difference says nothing). Advice goes
+setback hasn't switched for 15 min (after a start or a mode change the difference says nothing). The boiler is
+judged over the burner's working minutes: it cycles, 10 min in a row are rare in mild weather. Advice goes
 through an AlarmTracker with its own raise delays; while a rule can't judge (pump off, not steady yet) its
 advice is held, not cleared.
 """
@@ -15,6 +16,8 @@ from app.services.alarm_rules import Alarm, Snapshot
 
 WINDOW = timedelta(minutes=30)
 STEADY_AFTER = timedelta(minutes=10)      # pump running this long: the difference reflects the flow
+BURNER_SETTLE = timedelta(minutes=2)      # after an ignition; the burner cycles, so its samples add up over cycles
+BURNER_SPAN = timedelta(minutes=10)       # the burner samples must cover this much of the window
 SCHEDULE_SETTLE = timedelta(minutes=15)   # after a night setback switch
 MIN_SPAN = timedelta(minutes=20)          # steady samples must cover this much of the window
 MIN_SAMPLES = 10
@@ -62,6 +65,7 @@ class Sample:
     relays: dict[str, bool]
     flags: dict[str, bool]
     ihb_target: float | None
+    burning: bool = False                  # the burner has been on for BURNER_SETTLE
 
 
 @dataclass
@@ -86,7 +90,9 @@ class AdviceHistory:
                 self.flag_changed[flag] = s.now
             self._last_flags[flag] = v
         values = {role: (None if r.get("stale") else r.get("value")) for role, r in s.values.items()}
-        self.samples.append(Sample(s.now, values, relays, dict(s.flags), s.targets.get("ihb")))
+        lit = self.on_since.get("boiler")
+        self.samples.append(Sample(s.now, values, relays, dict(s.flags), s.targets.get("ihb"),
+                                   burning=lit is not None and s.now - lit >= BURNER_SETTLE))
         while self.samples and s.now - self.samples[0].t > WINDOW:
             self.samples.popleft()
         p, t = values.get("heating_pressure"), values.get("boiler_supply")
@@ -117,14 +123,20 @@ class AdviceHistory:
 
     def average(self, now: datetime, relay: str, flag: str | None, f) -> float | None:
         """Mean of f(sample) over the window's steady samples; None if they don't cover enough of it."""
+        if relay == "boiler":
+            return self._mean([(x.t, f(x)) for x in self.samples if x.burning], BURNER_SPAN)
         if not self.steady(relay, flag, now):
             return None
         since = self.on_since[relay]
         pts = [(x.t, f(x)) for x in self.samples
                if x.t - since >= STEADY_AFTER and x.relays.get(relay)
                and (not flag or flag not in self.flag_changed or x.t - self.flag_changed[flag] >= SCHEDULE_SETTLE)]
-        pts = [(t, v) for t, v in pts if v is not None]
-        if len(pts) < MIN_SAMPLES or pts[-1][0] - pts[0][0] < MIN_SPAN:
+        return self._mean(pts, MIN_SPAN)
+
+    @staticmethod
+    def _mean(points: list[tuple[datetime, float | None]], span: timedelta) -> float | None:
+        pts = [(t, v) for t, v in points if v is not None]
+        if len(pts) < MIN_SAMPLES or pts[-1][0] - pts[0][0] < span:
             return None
         return sum(v for _, v in pts) / len(pts)
 
@@ -152,11 +164,13 @@ def evaluate_advice(h: AdviceHistory, now: datetime, active: set[str]) -> tuple[
             held |= {lo, hi}
             continue
         if d < low or (lo in active and d < low + HYSTERESIS):
-            out.append(Alarm(lo, "INFO", f"{label}: разница подачи и обратки {_f(d)}° (норма от {low:g}°) — {low_text}",
-                             CIRCUIT_DELAY_S))
+            edge = f", совет уйдёт выше {low + HYSTERESIS:g}°" if d >= low else ""
+            out.append(Alarm(lo, "INFO", f"{label}: разница подачи и обратки {_f(d)}° в среднем за 30 мин "
+                                         f"(норма от {low:g}°{edge}) — {low_text}", CIRCUIT_DELAY_S))
         if d > high or (hi in active and d > high - HYSTERESIS):
-            out.append(Alarm(hi, "INFO", f"{label}: разница подачи и обратки {_f(d)}° (норма до {high:g}°) — {high_text}",
-                             CIRCUIT_DELAY_S))
+            edge = f", совет уйдёт ниже {high - HYSTERESIS:g}°" if d <= high else ""
+            out.append(Alarm(hi, "INFO", f"{label}: разница подачи и обратки {_f(d)}° в среднем за 30 мин "
+                                         f"(норма до {high:g}°{edge}) — {high_text}", CIRCUIT_DELAY_S))
 
     # non-condensing boiler: a cold return condenses flue gas in its heat exchanger
     ret = h.average(now, "boiler", None, lambda x: x.values.get("boiler_return"))

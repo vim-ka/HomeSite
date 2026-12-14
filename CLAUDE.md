@@ -55,7 +55,7 @@ safety flags, circuits and DHW tank not heating, tank overheat, anti-legionella 
 (per-alarm raise delay, hysteresis in the rules) → raise/clear events in the log + `state.active_alarms`,
 which `/scheme/state` returns as `alarms`. Add a new alarm as a rule with a test in `tests/test_alarm_rules.py`.
 `/api/v1/alarms` (list), `POST /alarms/ack` and `POST /alarms/buzzer-mute` (operator/admin); the frontend shows
-unacknowledged alarms in a banner on every page (`AlarmBanner`) and counts them on the bell. Acknowledgements
+unacknowledged alarms in a banner on every page (`AlarmBanner`; «Подробнее» → `components/alarmPlace.ts`, add new codes there) and counts them on the bell. Acknowledgements
 live in memory (a backend restart shows active alarms as new again).
 
 **Boards** (Settings → «Платы», table `actuators`): an added board is watched — silence raises `board_lost:<mqtt name>`
@@ -77,7 +77,7 @@ set once in `index.css` — don't pick shades per component.
 
 **Efficiency advice** (not alarms: no banner, no buzzer, level INFO): the HealthMonitor also feeds every scheme state
 into `app/services/advice_rules.py` — supply − return of the boiler / radiators / floor averaged over 30 min of steady
-operation (pump on ≥ 10 min, no night-setback switch for 15 min), the boiler return (< 50 °C on the non-condensing boiler),
+operation (pump on ≥ 10 min, no night-setback switch for 15 min; the boiler — over the burner's working minutes, it cycles), the boiler return (< 50 °C on the non-condensing boiler),
 the tank coil at the start of a loading and the expansion vessel (heating pressure hot vs cold over the last 24 h,
 > 0.5 bar); its own AlarmTracker (delays; a rule that can't judge holds its advice).
 `/scheme/state` returns them as `advice` (shown in the scheme panel, logged as «Совет: …»). The norms are the scheme's

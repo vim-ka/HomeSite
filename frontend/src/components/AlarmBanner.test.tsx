@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "@/api/client";
 import AlarmBanner from "./AlarmBanner";
+import { alarmPlace } from "./alarmPlace";
 import AlertBell from "./AlertBell";
 
 vi.mock("@/api/client", () => ({ default: { get: vi.fn(), post: vi.fn() } }));
@@ -18,9 +19,9 @@ const ALARMS = [
   { code: "room:Кухня", level: "WARNING", text: "Прохладно в помещении «Кухня»: 14.0 °C", since: "2026-01-20T03:00:00+00:00", acked: true },
 ];
 
-const wrap = (el: React.ReactNode) =>
+const wrap = (el: React.ReactNode, at = "/") =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-    <MemoryRouter>{el}</MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>{el}</MemoryRouter>
   </QueryClientProvider>);
 
 beforeEach(() => {
@@ -54,6 +55,20 @@ describe("AlarmBanner", () => {
     wrap(<AlarmBanner />);
     await screen.findByText(/Холодно в помещении «Детская»/);
     expect(screen.queryByRole("button", { name: /Подтвердить/ })).toBeNull();
+  });
+
+  it("«Подробнее» leads to where the cause is and is hidden when already there", async () => {
+    mocked.role = "admin";
+    vi.mocked(api.get).mockResolvedValue({ data: { alarms: [{ ...ALARMS[0]!, code: "sms_phone_silent", text: "Телефон СМС" }] } });
+    const first = wrap(<AlarmBanner />, "/scheme");
+    expect(await screen.findByRole("link", { name: "Подробнее" })).toHaveAttribute("href", "/settings#tab-sms");
+    first.unmount();
+    wrap(<AlarmBanner />, "/settings#tab-sms");
+    await screen.findByText("Телефон СМС");
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(alarmPlace("sms_phone_silent", false)).toBe("/events");
+    expect(alarmPlace("ups_on_battery:1", false)).toBe("/ups");
+    expect(alarmPlace("pressure_low", true)).toBe("/scheme");
   });
 
   it("one alarm already cleared does not stop the others from being acknowledged", async () => {

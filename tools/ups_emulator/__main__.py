@@ -45,6 +45,37 @@ async def run_boards(boards: list[Board], broker_port: int, prefix: str) -> None
             await asyncio.sleep(5)
 
 
+def handle_command(boards: list[Board | Meter], topic: str, payload: bytes, prefix: str,
+                   now: datetime) -> tuple[str, dict] | None:
+    """`{prefix}<name>/cmd` → the ack to publish (topic, body). The boards know one command, `restart`."""
+    board = next((b for b in boards if topic == f"{prefix}{b.name}/cmd"), None)
+    try:
+        params = json.loads(payload)
+    except ValueError:
+        return None
+    if board is None or not isinstance(params, dict):
+        return None
+    if "restart" in params:
+        board.restart(now)
+        print(f"{board.name}: restarted", flush=True)
+    return f"{prefix}{board.name}/ack", {k: "ok" if k == "restart" else "unknown_key" for k in params}
+
+
+async def run_commands(boards: list[Board | Meter], broker_port: int, prefix: str) -> None:
+    while True:
+        try:
+            async with aiomqtt.Client("127.0.0.1", broker_port) as client:
+                for b in boards:
+                    await client.subscribe(f"{prefix}{b.name}/cmd", qos=1)
+                async for msg in client.messages:
+                    answer = handle_command(boards, str(msg.topic), msg.payload, prefix, datetime.now(UTC))
+                    if answer:
+                        await client.publish(answer[0], json.dumps(answer[1]), qos=1)
+        except aiomqtt.MqttError as exc:
+            print(f"MQTT: {exc}; retry in 5 s", flush=True)
+            await asyncio.sleep(5)
+
+
 async def run_meters(meters: list[Meter], broker_port: int, prefix: str) -> None:
     while True:
         try:
@@ -80,14 +111,19 @@ async def main() -> None:
         servers.append(await serve_nis("127.0.0.1", int(port), name, fleet))
         print(f"NIS {name} on 127.0.0.1:{port}", flush=True)
     tasks = [asyncio.create_task(s.serve_forever()) for s in servers]
+    commanded: list[Board | Meter] = []
     if args.mqtt:
         boards = [Board(n, fleet, booted=datetime.now(UTC)) for n in args.mqtt]
+        commanded += boards
         tasks.append(asyncio.create_task(run_boards(boards, args.broker_port, args.prefix)))
         print(f"MQTT boards {', '.join(args.mqtt)} → 127.0.0.1:{args.broker_port}", flush=True)
     if args.meter:
         meters = [Meter(n, fleet, booted=datetime.now(UTC)) for n in args.meter]
+        commanded += meters
         tasks.append(asyncio.create_task(run_meters(meters, args.broker_port, args.prefix)))
         print(f"Mains meters {', '.join(args.meter)} → 127.0.0.1:{args.broker_port}", flush=True)
+    if commanded:
+        tasks.append(asyncio.create_task(run_commands(commanded, args.broker_port, args.prefix)))
     print(f"Scenarios: {args.scenarios}", flush=True)
     await asyncio.gather(*tasks)
 

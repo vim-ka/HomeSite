@@ -33,6 +33,9 @@ class Meter:
     def __init__(self, name: str, fleet: Fleet, booted: datetime) -> None:
         self.name, self.fleet, self.booted = name, fleet, booted
 
+    def restart(self, now: datetime) -> None:
+        self.booted = now
+
     def heartbeat(self, now: datetime) -> dict | None:
         """None — the board is silent."""
         scenario = self.fleet.scenario(self.name, SCENARIOS)

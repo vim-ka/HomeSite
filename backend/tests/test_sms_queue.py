@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.config import ConfigKV
+from app.models.event import EventLog
 from app.models.sms import SmsItem, SmsMessage, SmsSubscription
 from app.models.user import User
 from app.services.sms_queue import (
@@ -361,3 +362,28 @@ def test_cfg_carries_the_internet_raise_delay():
     assert cfg_from_kv({}).internet_down_s == 300
     assert cfg_from_kv({"internet_down_minutes": "30"}).internet_down_s == 1800
     assert cfg_from_kv({"internet_down_minutes": "x"}).internet_down_s == 300
+
+
+async def test_phone_reports_go_to_the_event_log(db_session):
+    user = await add_user(db_session, "logsms")
+    await add_item(db_session, "a", user, "Первая")
+    msg = await next_message(db_session, False, T0)
+    now = T0
+    for attempt in range(MAX_ATTEMPTS):
+        await mark_done(db_session, msg.id, False, False, "нет сети", now)
+        if attempt < MAX_ATTEMPTS - 1:
+            now += timedelta(seconds=RETRY_S[attempt] + 1)
+            assert (await next_message(db_session, False, now)).id == msg.id
+    await add_item(db_session, "b", user, "Вторая", ready_at=now)
+    second = await next_message(db_session, False, now)
+    await mark_done(db_session, second.id, False, True, None, now)
+    await mark_done(db_session, second.id, False, True, None, now)   # a repeated report is not logged twice
+
+    rows = (await db_session.execute(
+        select(EventLog.level, EventLog.message).where(EventLog.source == "sms").order_by(EventLog.id))).all()
+    assert [tuple(r) for r in rows] == [
+        ("WARNING", f"СМС #{msg.id} на {PHONE} не ушла (попытка 1 из 3), повтор через 5 мин: нет сети"),
+        ("WARNING", f"СМС #{msg.id} на {PHONE} не ушла (попытка 2 из 3), повтор через 15 мин: нет сети"),
+        ("ERROR", f"СМС #{msg.id} на {PHONE} не отправлена после 3 попыток: нет сети"),
+        ("INFO", f"СМС #{second.id} на {PHONE} отправлена: {second.text}"),
+    ]

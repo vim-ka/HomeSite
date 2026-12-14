@@ -15,6 +15,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.config import ConfigKV
+from app.models.event import EventLog
 from app.models.sms import SmsItem, SmsMessage, SmsSubscription
 from app.models.user import User
 from app.services.sms_policy import Cfg, in_quiet
@@ -268,6 +269,18 @@ async def mark_done(session: AsyncSession, msg_id: int, is_test: bool, ok: bool,
         return await _mark_done(session, msg_id, is_test, ok, error, now)
 
 
+def _report_event(msg: SmsMessage, values: dict, error: str | None) -> tuple[str, str]:
+    """Event log line (level, text) for the phone's report that moves `msg` to `values`."""
+    head, why = f"СМС #{msg.id} на {msg.phone}", f": {error}" if error else ""
+    if values["state"] == "sent":
+        return "INFO", f"{head} отправлена: {msg.text}"
+    attempts = values["attempts"]
+    if values["state"] == "ready":
+        return "WARNING", (f"{head} не ушла (попытка {attempts} из {MAX_ATTEMPTS}), "
+                           f"повтор через {RETRY_S[attempts - 1] // 60} мин{why}")
+    return "ERROR", f"{head} не отправлена после {attempts} попыток{why}"
+
+
 async def _mark_done(session: AsyncSession, msg_id: int, is_test: bool, ok: bool, error: str | None,
                      now: datetime) -> bool:
     msg = (await session.execute(select(SmsMessage).where(
@@ -287,6 +300,9 @@ async def _mark_done(session: AsyncSession, msg_id: int, is_test: bool, ok: bool
             values["state"] = "failed"
     await session.execute(update(SmsMessage).where(SmsMessage.id == msg_id, SmsMessage.state == "leased")
                           .values(**values).execution_options(**_NO_UPDATE_SYNC))
+    if not is_test:
+        level, text = _report_event(msg, values, error)
+        session.add(EventLog(level=level, source="sms", message=text))
     await session.commit()
     await session.refresh(msg)
     return True

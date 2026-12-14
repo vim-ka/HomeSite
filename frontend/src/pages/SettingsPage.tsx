@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Radio, Users, Database, Download, MapPin, Cpu, Waypoints, Radar, Wrench, CircuitBoard, SlidersHorizontal, MessageSquare, BatteryCharging } from "lucide-react";
@@ -19,6 +19,7 @@ import UserSmsModal from "@/components/UserSmsModal";
 import { BOARD_ROLES, type BoardRole, type DetectedBoard } from "@/hooks/useBoards";
 import BoardsTable from "@/components/BoardsTable";
 import SmsTab from "@/components/SmsTab";
+import UpsBoardCards, { useUpsBoards } from "@/components/UpsBoardCards";
 import SmsFeatureToggle from "@/components/SmsFeatureToggle";
 import { isOn, useSettingsMap } from "@/hooks/useSmsEnabled";
 import Modal from "@/components/Modal";
@@ -165,6 +166,7 @@ interface DeviceInfo {
   name: string;
   mqtt_device_name: string;
   description: string | null;
+  role: BoardRole;
   online: boolean;
   last_heartbeat: string | null;
   heartbeat_data: Record<string, unknown>;
@@ -1852,6 +1854,7 @@ export default function SettingsPage() {
   // ---- Input helper ----
 
   const location = useLocation();
+  const navigate = useNavigate();
   const hash = location.hash.replace("#", "");
 
   const [activeTab, setActiveTab] = useState<"equipment" | "system" | "infra" | "devices" | "sms">("equipment");
@@ -1870,7 +1873,9 @@ export default function SettingsPage() {
     if (!hash) return;
     const equipmentHashes = ["pending-sensors", "sensors", "sensor-types", "mount-points", "rooms", "heating-circuits", "actuators", "ups"];
     const infraHashes = ["mqtt", "gateway", "database"];
-    if (equipmentHashes.includes(hash)) setActiveTab("equipment");
+    const tab = (["equipment", "devices", "system", "infra", "sms"] as const).find((id) => hash === `tab-${id}`);
+    if (tab) setActiveTab(tab);   // the tab itself is kept in the address, so a page reload stays on it
+    else if (equipmentHashes.includes(hash)) setActiveTab("equipment");
     else if (hash === "system" || hash === "users") setActiveTab("system");
     else if (infraHashes.includes(hash)) setActiveTab("infra");
     else if (hash === "devices") setActiveTab("devices");
@@ -1890,6 +1895,7 @@ export default function SettingsPage() {
     refetchInterval: 30000,
   });
 
+  const upsBoards = useUpsBoards();
   const [deviceSettings, setDeviceSettings] = useState<Record<string, Record<string, string>>>({});
 
   const getDeviceSetting = (mqttName: string, key: string, fallback: string) => {
@@ -1992,8 +1998,8 @@ export default function SettingsPage() {
             <button
               key={id}
               data-tab={id}
-              onClick={() => setActiveTab(id)}
-              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              onClick={() => { setActiveTab(id); navigate({ hash: `tab-${id}` }, { replace: true }); }}
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap px-5 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === id
                   ? "border-primary-600 text-primary-700"
                   : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
@@ -2669,7 +2675,7 @@ export default function SettingsPage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-gray-700">
-              {t("settings.tabDevices")} ({devicesData?.total ?? 0})
+              {t("settings.tabDevices")} ({(devicesData?.total ?? 0) + upsBoards.length})
             </h3>
             <button
               onClick={() => refetchDevices()}
@@ -2682,7 +2688,7 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          {devicesData && devicesData.devices.length === 0 && (
+          {devicesData && devicesData.devices.length + upsBoards.length === 0 && (
             <p className="text-sm text-gray-500">{t("settings.noDevices")}</p>
           )}
 
@@ -2698,6 +2704,12 @@ export default function SettingsPage() {
             const radWbm = typeof hb.rad_wbm === "boolean" ? hb.rad_wbm : null;
             const floorWbm = typeof hb.floor_wbm === "boolean" ? hb.floor_wbm : null;
             const outdoor = typeof hb.outdoor === "number" ? hb.outdoor : null;
+
+            // One mutation serves all cards: only the card whose command it is reacts
+            const ownCommand = deviceSettingsMutation.variables?.device === device.mqtt_device_name;
+            const sending = ownCommand && deviceSettingsMutation.isPending;
+            const params = deviceSettingsMutation.variables?.params ?? {};
+            const saved = ownCommand && deviceSettingsMutation.isSuccess && !("restart" in params) && !("autofill_reset" in params);
 
             const editNodeName = getDeviceSetting(device.mqtt_device_name, "node_name", "");
             const editInterval = getDeviceSetting(device.mqtt_device_name, "interval", "");
@@ -2844,16 +2856,18 @@ export default function SettingsPage() {
                       />
                     </div>
                   </div>
-                  <label className="mt-3 flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={editRawDebug === "1"}
-                      onChange={(e) => setDeviceSetting(device.mqtt_device_name, "raw_debug", e.target.checked ? "1" : "0")}
-                      className="rounded border-gray-300"
-                    />
-                    {t("settings.deviceRawDebug")}
-                    <span className="text-xs text-gray-400">{t("settings.deviceRawDebugHint")}</span>
-                  </label>
+                  {(device.role === "rf_gateway" || "raw_debug" in hb) && (
+                    <label className="mt-3 flex items-center gap-2 text-sm text-gray-600 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={editRawDebug === "1"}
+                        onChange={(e) => setDeviceSetting(device.mqtt_device_name, "raw_debug", e.target.checked ? "1" : "0")}
+                        className="rounded border-gray-300"
+                      />
+                      {t("settings.deviceRawDebug")}
+                      <span className="text-xs text-gray-400">{t("settings.deviceRawDebugHint")}</span>
+                    </label>
+                  )}
                   <div className="mt-3 flex items-center gap-2">
                     <button
                       onClick={() => {
@@ -2866,10 +2880,10 @@ export default function SettingsPage() {
                           deviceSettingsMutation.mutate({ device: device.mqtt_device_name, params: settings });
                         }
                       }}
-                      disabled={deviceSettingsMutation.isPending}
+                      disabled={sending}
                       className="px-3 py-1.5 bg-primary-600 text-white text-sm rounded-lg hover:bg-primary-700 disabled:opacity-50 transition-colors"
                     >
-                      {deviceSettingsMutation.isSuccess ? t("settings.saved") : t("settings.deviceSaveSettings")}
+                      {saved ? t("settings.saved") : t("settings.deviceSaveSettings")}
                     </button>
                     <button
                       onClick={() => {
@@ -2877,7 +2891,7 @@ export default function SettingsPage() {
                           deviceSettingsMutation.mutate({ device: device.mqtt_device_name, params: { restart: "1" } });
                         }
                       }}
-                      disabled={deviceSettingsMutation.isPending}
+                      disabled={sending}
                       className="px-3 py-1.5 bg-red-50 text-red-700 text-sm rounded-lg hover:bg-red-100 disabled:opacity-50 transition-colors"
                     >
                       {t("settings.deviceRestart")}
@@ -2889,7 +2903,7 @@ export default function SettingsPage() {
                             deviceSettingsMutation.mutate({ device: device.mqtt_device_name, params: { autofill_reset: "1" } });
                           }
                         }}
-                        disabled={deviceSettingsMutation.isPending}
+                        disabled={sending}
                         className="px-3 py-1.5 bg-amber-50 text-amber-800 text-sm rounded-lg hover:bg-amber-100 disabled:opacity-50 transition-colors"
                       >
                         {t("settings.deviceAutofillReset")}
@@ -2998,10 +3012,12 @@ export default function SettingsPage() {
             );
           })}
 
+          <UpsBoardCards boards={upsBoards} />
+
           {/* Summary bar */}
-          {devicesData && devicesData.total > 0 && (
+          {devicesData && devicesData.total + upsBoards.length > 0 && (
             <div className="flex items-center gap-4 text-xs text-gray-500 px-1">
-              <span>{t("settings.deviceOnline")}: {devicesData.online}/{devicesData.total}</span>
+              <span>{t("settings.deviceOnline")}: {devicesData.online + upsBoards.filter((u) => u.online).length}/{devicesData.total + upsBoards.length}</span>
               {devicesData.pending_commands > 0 && (
                 <span className="text-amber-600">{t("settings.devicePendingCmds")}: {devicesData.pending_commands}</span>
               )}
