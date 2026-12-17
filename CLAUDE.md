@@ -2,10 +2,12 @@
 
 ## Project Overview
 
-HomeSite v2 — home automation system with three components:
+HomeSite v2 — home automation system:
 - **Backend**: FastAPI async API (`backend/`)
 - **DeviceGateway**: Standalone MQTT microservice (`backend/device_gateway/`)
 - **Frontend**: React 19 + TypeScript SPA (`frontend/`)
+- **SMS phone app**: Kotlin, Android 6.0+ (`sms-phone/`, own README: build, install, how it works) — polls `/api/v1/sms/*`
+  instead of MacroDroid; change the phone API and this app together
 
 ## Commands
 

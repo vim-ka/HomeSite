@@ -14,9 +14,12 @@ Environment=ENV_FILE_PATH=/opt/homesite/.env
 # One worker on purpose: the WebSocket manager, HealthMonitor and rate limiter
 # live in-process. With 2 workers WS broadcasts reached ~half the clients and
 # every monitoring event was written twice.
+# --no-control-socket: gunicorn 25.1's control thread starts before the worker is forked and now and then
+# deadlocks it — the unit is "active", the port is open, nothing answers (production, 2026-12: 8 starts of 13).
 ExecStart=/opt/homesite/venv/bin/gunicorn app.main:app \
     --bind 127.0.0.1:8000 \
     --workers 1 \
+    --no-control-socket \
     --worker-class uvicorn.workers.UvicornWorker \
     --access-logfile - \
     --error-logfile -

@@ -89,7 +89,7 @@ nginx -t && systemctl reload nginx
 systemctl start homesite-backend homesite-gateway
 echo "Services started, waiting for health check..."
 for i in $(seq 1 30); do
-    if curl -fsS http://127.0.0.1:8000/health/ready >/dev/null 2>&1; then
+    if curl -fsS --max-time 5 http://127.0.0.1:8000/health/ready >/dev/null 2>&1; then
         echo "Backend is ready."
         break
     fi

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="16dp"
+        android:focusableInTouchMode="true" android:descendantFocusability="beforeDescendants">
+
+        <TextView android:id="@+id/state" style="@style/Wide" android:textSize="20sp" android:textStyle="bold" />
+        <TextView android:id="@+id/detail" style="@style/Wide" android:layout_marginTop="4dp" android:textSize="15sp" />
+        <Button android:id="@+id/toggle" style="@style/Wide" android:layout_marginTop="8dp" />
+
+        <TextView style="@style/Section" android:text="Сайты" />
+        <LinearLayout android:id="@+id/sites" style="@style/Wide" android:orientation="vertical" />
+        <Button android:id="@+id/addSite" style="@style/Wide" android:text="Добавить сайт" />
+
+        <TextView style="@style/Section" android:text="SIM-карта" />
+        <Spinner android:id="@+id/sim" style="@style/Wide" android:minHeight="48dp" />
+
+        <TextView android:id="@+id/setupTitle" style="@style/Section" android:text="Разрешения" />
+        <Button android:id="@+id/askPerms" style="@style/Wide" android:text="Разрешить отправку СМС" />
+        <Button android:id="@+id/askBattery" style="@style/Wide" android:text="Разрешить работу в фоне" />
+        <Button android:id="@+id/huawei" style="@style/Wide" android:text="Huawei: защищённые приложения" />
+
+        <TextView style="@style/Section" android:text="Журнал" />
+        <TextView android:id="@+id/log" style="@style/Wide" android:layout_marginTop="4dp"
+            android:textSize="14sp" android:lineSpacingExtra="3dp" android:textIsSelectable="true" />
+    </LinearLayout>
+</ScrollView>
